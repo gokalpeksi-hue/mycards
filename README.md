@@ -14,9 +14,11 @@
 - 🔢 Sayaç: hangi görselde olduğunu ("3 / 12") ve görselin numarasını gösterir
 - 🕐 Uygulama açıldığında **en son eklenen görsel** ekrana gelir
 - 🗑 Tek dokunuşla geçerli görseli silme
-- ☁️ **Yedek & Eşitleme:** tüm görseller + isimler tek JSON dosyası. Mobilde **"Drive'a gönder / Paylaş"**
-  ile paylaşım menüsünden doğrudan Google Drive'a; bilgisayarda dosya indir → Drive'a yükle.
-  Diğer cihazda "Geri yükle / Eşitle" → **Birleştir** iki cihazdaki görselleri kayıpsız birleştirir.
+- ☁️ **Bulut yedek (otomatik, önerilen):** bir **senkron kodu** belirle — her değişiklik ~3 sn içinde
+  buluta yedeklenir; diğer cihazda aynı kodu yazınca açılışta otomatik eşitlenir ("Buluttan getir" ile
+  anında da çekebilirsin). İlk istekte sunucunun uyanması ~30 sn sürebilir.
+- 📤 **Dosya yedeği (alternatif):** tüm görseller + isimler tek JSON — mobilde "Drive'a gönder / Paylaş",
+  bilgisayarda dosya indir → Drive'a yükle; "Dosyadan geri yükle" ile **Birleştir** kayıpsız eşitler.
 - 📱 PWA: telefona/masaüstüne kurulabilir, çevrimdışı çalışır. Görseller cihazda (IndexedDB) tutulur.
 
 ## Geliştirme

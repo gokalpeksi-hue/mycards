@@ -108,6 +108,9 @@
   .menulist button{width:100%;text-align:left;background:#081420;border:1px solid var(--line);color:var(--txt);
     border-radius:13px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;margin-bottom:9px;display:flex;gap:10px;align-items:center}
   .menulist .sub{font-size:12px;color:var(--muted);font-weight:400;margin-top:2px}
+  .syncst{font-size:12px;color:var(--muted);margin:10px 2px 4px;line-height:1.5}
+  .syncst b{color:var(--accent2)}
+  .divider{height:1px;background:var(--line);margin:14px 0}
 </style>
 </head>
 <body>
@@ -171,10 +174,23 @@
 <div class="modal" id="bkModal">
   <div class="sheet">
     <div class="grab"></div>
+
+    <div style="font-size:15px;font-weight:700;margin-bottom:10px">☁️ Bulut yedek <span style="color:var(--muted);font-weight:400">(otomatik — önerilen)</span></div>
+    <div class="field" style="margin-bottom:10px">
+      <input type="text" id="syncCode" placeholder="Senkron kodu — iki cihazda aynısını yaz" autocapitalize="off" autocomplete="off">
+    </div>
+    <div class="btnrow" style="margin-top:0">
+      <button class="btn btn-primary" id="syncPush">⬆ Buluta yedekle</button>
+      <button class="btn btn-ghost" id="syncPull">⬇ Buluttan getir</button>
+    </div>
+    <div class="syncst" id="syncSt"></div>
+
+    <div class="divider"></div>
+
     <div class="menulist">
-      <button id="bkShare"><span>📤</span><div><div>Drive'a gönder / Paylaş</div><div class="sub">Mobilde önerilen: paylaşım menüsünden Google Drive'ı seç</div></div></button>
+      <button id="bkShare"><span>📤</span><div><div>Drive'a gönder / Paylaş</div><div class="sub">Dosyayı paylaşım menüsünden Google Drive'a gönder</div></div></button>
       <button id="bkExport"><span>⬇️</span><div><div>Yedeği dosya olarak indir</div><div class="sub">Bilgisayarda: JSON dosyasını indirip Drive'a yükleyebilirsin</div></div></button>
-      <button id="bkImport"><span>⬆️</span><div><div>Geri yükle / Eşitle</div><div class="sub">Drive'dan veya cihazdan yedek dosyası seç</div></div></button>
+      <button id="bkImport"><span>⬆️</span><div><div>Dosyadan geri yükle</div><div class="sub">Drive'dan veya cihazdan yedek dosyası seç</div></div></button>
     </div>
     <div class="btnrow" style="margin-top:4px"><button class="btn btn-ghost" id="bkCancel">Kapat</button></div>
     <input type="file" id="fImport" accept="application/json,.json" hidden>
@@ -197,6 +213,7 @@
 
 <script>
 const LS='mycards_v1';
+const API='https://urun-fiyat-takip.onrender.com';
 const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 
 let cards=load();          // [{id, ts, name}]
@@ -208,8 +225,10 @@ let pendingImport=null;
 let nmTarget=null;         // ismi düzenlenen kart id
 const cache=new Map();     // id -> dataURL
 
+let syncCode=localStorage.getItem('mycards_sync_code')||'';
+
 function load(){try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return[]}}
-function save(){localStorage.setItem(LS,JSON.stringify(cards))}
+function save(){localStorage.setItem(LS,JSON.stringify(cards));scheduleSync()}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 
 /* ---- IndexedDB (görseller) ---- */
@@ -225,7 +244,7 @@ async function imgAll(){const db=await idb();return new Promise(res=>{const out=
 /* ---- 16:9 kırpma (merkezden) ---- */
 function to169(src){return new Promise((res,rej)=>{const img=new Image();
   img.onload=()=>{
-    const W=1280,H=720;
+    const W=1024,H=576; // 16:9 — bulut senkron yükü küçük kalsın diye 1024px
     const cv=document.createElement('canvas');cv.width=W;cv.height=H;
     const cx=cv.getContext('2d');
     const s=Math.max(W/img.width,H/img.height);
@@ -433,23 +452,31 @@ function doImport(file){
   };
   fr.readAsText(file);
 }
+/* iki veri setini kayıpsız birleştir: yeni id'ler eklenir, boş isimler doldurulur */
+async function mergeIn(incCards,incImages){
+  const map=new Map(cards.map(c=>[c.id,c]));
+  let added=0,named=0;
+  for(const c of incCards){
+    const cur=map.get(c.id);
+    if(!cur){
+      const v=(incImages||{})[c.id];if(!v)continue;
+      await imgPut(c.id,v);
+      const nc={id:c.id,ts:c.ts||Date.now(),name:c.name||''};
+      cards.push(nc);map.set(c.id,nc);added++;
+    }else if((c.name||'').trim()&&!(cur.name||'').trim()){
+      cur.name=c.name;named++;   // isim eşitleme: boş olana gelen ismi yaz
+    }
+  }
+  if(added||named)save();
+  return{added,named};
+}
 async function applyImport(merge){
   if(!pendingImport)return;
   const inc=pendingImport;
   if(merge){
-    const map=new Map(cards.map(c=>[c.id,c]));
-    let added=0,named=0;
-    for(const c of inc.cards){
-      const cur=map.get(c.id);
-      if(!cur){
-        const v=inc.images[c.id];if(!v)continue;
-        await imgPut(c.id,v);cards.push({id:c.id,ts:c.ts||Date.now(),name:c.name||''});added++;
-      }else if((c.name||'').trim()&&!(cur.name||'').trim()){
-        cur.name=c.name;named++;   // isim eşitleme: boş olana yedektekini yaz
-      }
-    }
-    save();render();
-    toast('Eşitlendi ✓ '+added+' yeni görsel'+(named?', '+named+' isim':'')+'. Toplam '+cards.length+'.');
+    const r=await mergeIn(inc.cards,inc.images);
+    render();
+    toast('Eşitlendi ✓ '+r.added+' yeni görsel'+(r.named?', '+r.named+' isim':'')+'. Toplam '+cards.length+'.');
   }else{
     for(const c of cards)await imgDel(c.id);
     cards=inc.cards.map(c=>({id:c.id,ts:c.ts||Date.now(),name:c.name||''}));
@@ -461,6 +488,62 @@ async function applyImport(merge){
   document.getElementById('mgModal').classList.remove('open');
 }
 function closeBk(){document.getElementById('bkModal').classList.remove('open')}
+
+/* ---- Bulut senkron (otomatik yedek) ---- */
+let syncT=null,pushing=false;
+function kvKey(){return 'mycards_'+syncCode.replace(/[^A-Za-z0-9_-]/g,'')}
+function scheduleSync(){ // her kayıttan ~3 sn sonra otomatik buluta it
+  if(!syncCode)return;
+  clearTimeout(syncT);syncT=setTimeout(()=>cloudPush(false),3000);
+}
+function syncStatus(){
+  const el=document.getElementById('syncSt');
+  if(!syncCode){el.innerHTML='Kod belirlersen her değişiklik <b>otomatik</b> buluta yedeklenir; diğer cihaz açılışta kendini eşitler. Not: ilk istekte sunucunun uyanması ~30 sn sürebilir.';return}
+  const t=Number(localStorage.getItem('mycards_last_sync')||0);
+  el.innerHTML='<b>Otomatik yedek açık</b> — kod: <b>'+syncCode+'</b>'+
+    (t?' • Son eşitleme: '+fmtDate(t):'')+
+    '<br>Diğer cihazda aynı kodu yazıp "Buluttan getir"e dokun.';
+}
+async function cloudPush(manual){
+  if(!syncCode){if(manual)toast('Önce senkron kodu yaz');return}
+  if(pushing)return;pushing=true;
+  if(manual)toast('☁️ Buluta yedekleniyor…');
+  try{
+    const images=await imgAll();
+    const r=await fetch(API+'/api/kv/'+kvKey(),{method:'PUT',headers:{'content-type':'application/json'},
+      body:JSON.stringify({data:{app:'MyCards',v:2,updatedAt:Date.now(),cards,images}})});
+    if(!r.ok)throw 0;
+    localStorage.setItem('mycards_last_sync',String(Date.now()));
+    syncStatus();
+    if(manual)toast('Buluta yedeklendi ✓ ('+cards.length+' görsel)');
+  }catch(e){
+    if(manual)toast('Yedeklenemedi — ilk istekte sunucu uyanıyor olabilir, 30 sn sonra tekrar dene');
+    else scheduleSync(); // otomatikte sessizce yeniden dene
+  }finally{pushing=false}
+}
+async function cloudPull(manual){
+  if(!syncCode){if(manual)toast('Önce senkron kodu yaz');return}
+  if(manual)toast('☁️ Buluttan alınıyor…');
+  try{
+    const r=await fetch(API+'/api/kv/'+kvKey());
+    if(!r.ok)throw 0;
+    const j=await r.json();
+    const d=j&&j.data;
+    if(!d||!Array.isArray(d.cards)){
+      if(manual)toast('Bu kodla bulutta yedek yok — önce diğer cihazda "Buluta yedekle"');
+      return;
+    }
+    const cur=view[idx];
+    const res=await mergeIn(d.cards,d.images||{});
+    localStorage.setItem('mycards_last_sync',String(Date.now()));
+    render();if(cur)gotoCard(cur.id);setPos(false);update();syncStatus();
+    if(manual)toast(res.added||res.named
+      ?('Eşitlendi ✓ '+res.added+' yeni görsel'+(res.named?', '+res.named+' isim':'')+'. Toplam '+cards.length+'.')
+      :'Zaten güncel ✓ ('+cards.length+' görsel)');
+  }catch(e){
+    if(manual)toast('Buluttan alınamadı — ilk istekte sunucu uyanıyor olabilir, 30 sn sonra tekrar dene');
+  }
+}
 
 /* ---- toast ---- */
 let toastT=null;
@@ -499,7 +582,16 @@ document.getElementById('nmSave').onclick=saveName;
 document.getElementById('nmCancel').onclick=()=>{nmTarget=null;document.getElementById('nmModal').classList.remove('open')};
 document.getElementById('nmInput').addEventListener('keydown',e=>{if(e.key==='Enter')saveName()});
 document.getElementById('nmModal').onclick=e=>{if(e.target.id==='nmModal'){nmTarget=null;document.getElementById('nmModal').classList.remove('open')}};
-document.getElementById('menuBtn').onclick=()=>document.getElementById('bkModal').classList.add('open');
+document.getElementById('menuBtn').onclick=()=>{syncStatus();document.getElementById('bkModal').classList.add('open')};
+document.getElementById('syncCode').addEventListener('change',e=>{
+  syncCode=e.target.value.trim();
+  if(syncCode)localStorage.setItem('mycards_sync_code',syncCode);
+  else localStorage.removeItem('mycards_sync_code');
+  syncStatus();
+  if(syncCode){toast('Kod kaydedildi ✓ — eşitleniyor…');cloudPull(false).then(()=>cloudPush(false))}
+});
+document.getElementById('syncPush').onclick=()=>cloudPush(true);
+document.getElementById('syncPull').onclick=()=>cloudPull(true);
 document.getElementById('bkCancel').onclick=closeBk;
 document.getElementById('bkModal').onclick=e=>{if(e.target.id==='bkModal')closeBk()};
 document.getElementById('bkShare').onclick=doShare;
@@ -516,6 +608,9 @@ if(cards.length){
   const newest=cards.reduce((a,b)=>(b.ts||0)>(a.ts||0)?b:a);
   gotoCard(newest.id);setPos(false);update();
 }
+// açılışta bulutla eşitle (kod ayarlıysa)
+document.getElementById('syncCode').value=syncCode;
+if(syncCode)cloudPull(false);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 </script>
 </body>
