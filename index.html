@@ -91,6 +91,20 @@
     border-radius:99px;font-size:13px;font-weight:700;z-index:200;display:none;max-width:90vw;text-align:center}
   .toast.show{display:block}
 
+  /* Tam ekran görüntüleyici */
+  .fsview{position:fixed;inset:0;background:#000;z-index:150;display:none;align-items:center;justify-content:center;
+    touch-action:pan-y;user-select:none}
+  .fsview.open{display:flex}
+  .fsview img{max-width:100vw;max-height:100vh;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+  .fscap{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));text-align:center;
+    font-size:17px;font-weight:800;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.9);padding:0 60px;pointer-events:none}
+  .fscount{position:fixed;top:calc(12px + env(safe-area-inset-top));left:14px;background:rgba(0,0,0,.55);
+    border:1px solid rgba(103,232,249,.35);color:var(--accent2);font-size:13px;font-weight:800;
+    padding:5px 12px;border-radius:99px;pointer-events:none}
+  .fsclose{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;background:rgba(0,0,0,.55);
+    border:1px solid rgba(255,255,255,.3);color:#fff;width:38px;height:38px;border-radius:99px;
+    font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+
   /* Modal */
   .modal{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:100;display:none;align-items:flex-end;justify-content:center}
   .modal.open{display:flex}
@@ -158,6 +172,14 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<!-- Tam ekran görüntüleyici -->
+<div class="fsview" id="fsView">
+  <img id="fsImg" alt="">
+  <div class="fscount" id="fsCount"></div>
+  <div class="fscap" id="fsCap"></div>
+  <button class="fsclose" id="fsClose">✕</button>
+</div>
 
 <!-- Kart ismi -->
 <div class="modal" id="nmModal">
@@ -351,6 +373,7 @@ function update(){
   document.getElementById('arrR').disabled=idx>=view.length-1;
   const dots=document.getElementById('dots');
   dots.innerHTML=view.length<=24?view.map((_,i)=>`<i class="${i===idx?'on':''}"></i>`).join(''):'';
+  fsRefresh(); // tam ekran açıksa görüntüyü de güncelle
 }
 function go(d,anim=true){
   const n=Math.max(0,Math.min(view.length-1,idx+d));
@@ -374,16 +397,53 @@ function go(d,anim=true){
     if((idx===0&&dx>0)||(idx===view.length-1&&dx<0))off=-idx*100+dx/w*35;
     track.style.transform=`translateX(${off}%)`;
   });
-  const end=()=>{
+  const end=e=>{
     if(!drag)return;drag=false;
     const w=stage.clientWidth;
     if(Math.abs(dx)>Math.max(40,w*.12))go(dx<0?1:-1);
-    else setPos(true);
+    else{
+      setPos(true);
+      if(e&&e.type==='pointerup'&&Math.abs(dx)<8)openFS(); // sürükleme değil, tek dokunuş → tam ekran
+    }
     dx=0;
   };
   stage.addEventListener('pointerup',end);
   stage.addEventListener('pointercancel',end);
 })();
+
+/* ---- tam ekran görüntüleyici ---- */
+function fsOpen(){return document.getElementById('fsView').classList.contains('open')}
+async function fsRefresh(){
+  if(!fsOpen()||!view.length)return;
+  const c=view[idx];
+  const v=await imgGet(c.id);
+  if(v)document.getElementById('fsImg').src=v;
+  document.getElementById('fsCap').textContent=(c.name||'').trim()||'';
+  document.getElementById('fsCount').textContent=(idx+1)+' / '+view.length;
+}
+function openFS(){
+  if(!view.length)return;
+  document.getElementById('fsView').classList.add('open');
+  fsRefresh();
+}
+function closeFS(){document.getElementById('fsView').classList.remove('open')}
+(()=>{ // tam ekranda: kaydır → önceki/sonraki, dokun → kapat
+  const fs=document.getElementById('fsView');
+  let x0=null,dx=0,down=false;
+  fs.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button'))return;
+    x0=e.clientX;dx=0;down=true;
+  });
+  fs.addEventListener('pointermove',e=>{if(down)dx=e.clientX-x0});
+  fs.addEventListener('pointerup',()=>{
+    if(!down)return;down=false;
+    if(Math.abs(dx)>40){go(dx<0?1:-1);fsRefresh()}
+    else closeFS();
+    dx=0;
+  });
+  fs.addEventListener('pointercancel',()=>{down=false;dx=0});
+})();
+document.getElementById('fsClose').onclick=closeFS;
 
 /* ---- isim düzenleme ---- */
 function openName(id){
@@ -575,6 +635,7 @@ window.addEventListener('keydown',e=>{
   if(e.target.closest&&e.target.closest('input,textarea'))return;
   if(e.key==='ArrowLeft')go(-1);
   if(e.key==='ArrowRight')go(1);
+  if(e.key==='Escape')closeFS();
 });
 document.getElementById('delBtn').onclick=delCurrent;
 document.getElementById('nameBtn').onclick=()=>{if(view[idx])openName(view[idx].id)};
