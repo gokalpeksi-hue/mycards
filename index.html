@@ -55,16 +55,31 @@
     color:var(--muted);font-size:14px;line-height:1.7;text-align:center;padding:16px}
   .stage .empty .big{font-size:44px;margin-bottom:8px}
 
-  /* alt bilgi */
-  .info{display:flex;align-items:center;gap:10px;margin-top:14px}
-  .info .num{font-size:20px;font-weight:800;color:var(--accent2)}
-  .info .date{font-size:12px;color:var(--muted)}
-  .dots{margin-left:auto;display:flex;gap:5px;align-items:center;max-width:45%;overflow:hidden}
+  /* alt bilgi: kart ismi + numara */
+  .info{display:flex;align-items:flex-start;gap:10px;margin-top:14px}
+  .info .left{flex:1;min-width:0}
+  .name-row{display:flex;align-items:center;gap:8px}
+  .cname{font-size:21px;font-weight:800;color:var(--accent2);word-break:break-word;line-height:1.25}
+  .cname.unnamed{color:var(--muted);font-weight:600;font-style:italic;font-size:16px}
+  .edit{background:var(--card2);border:1px solid var(--line);color:var(--txt);width:32px;height:32px;
+    border-radius:9px;font-size:14px;cursor:pointer;flex:none}
+  .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .dots{display:flex;gap:5px;align-items:center;max-width:40%;overflow:hidden;flex-wrap:wrap;justify-content:flex-end;padding-top:8px}
   .dots i{width:7px;height:7px;border-radius:99px;background:var(--line);flex:none}
   .dots i.on{background:var(--accent2);width:20px}
 
+  /* arama + sıralama */
+  .toolbar{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;align-items:center}
+  .toolbar input{flex:1;min-width:150px;padding:11px 13px;border-radius:12px;border:1px solid var(--line);
+    background:var(--card);color:var(--txt);font-size:14px;font-family:inherit}
+  .toolbar input::placeholder{color:var(--muted)}
+  .sorts{display:flex;gap:6px}
+  .sorts button{padding:10px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);
+    color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .sorts button.on{color:var(--accent2);border-color:var(--accent);background:var(--card2)}
+
   /* eylem butonları */
-  .actions{display:flex;gap:10px;margin-top:18px}
+  .actions{display:flex;gap:10px;margin-top:14px}
   .abtn{flex:1;padding:15px 8px;border-radius:14px;border:1px solid var(--line);background:var(--card);
     color:var(--txt);font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;
     justify-content:center;gap:8px}
@@ -73,7 +88,7 @@
   .hint b{color:var(--accent2)}
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));
     background:var(--card2);border:1px solid var(--accent);color:var(--accent2);padding:10px 18px;
-    border-radius:99px;font-size:13px;font-weight:700;z-index:200;display:none}
+    border-radius:99px;font-size:13px;font-weight:700;z-index:200;display:none;max-width:90vw;text-align:center}
   .toast.show{display:block}
 
   /* Modal */
@@ -82,8 +97,13 @@
   .sheet{background:var(--card);width:100%;max-width:900px;border-radius:22px 22px 0 0;padding:18px;
     padding-bottom:calc(18px + env(safe-area-inset-bottom));max-height:94vh;overflow:auto;border:1px solid var(--line)}
   .grab{width:40px;height:4px;background:var(--line);border-radius:99px;margin:0 auto 16px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:7px;font-weight:600}
+  .field input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#081420;
+    color:var(--txt);font-size:16px;font-family:inherit}
   .btnrow{display:flex;gap:10px;margin-top:8px}
   .btn{flex:1;padding:14px;border-radius:13px;border:none;font-size:15px;font-weight:700;cursor:pointer}
+  .btn-primary{background:var(--accent);color:#022530}
   .btn-ghost{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
   .menulist button{width:100%;text-align:left;background:#081420;border:1px solid var(--line);color:var(--txt);
     border-radius:13px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;margin-bottom:9px;display:flex;gap:10px;align-items:center}
@@ -110,9 +130,20 @@
   </div>
 
   <div class="info" id="info" style="display:none">
-    <div class="num" id="infoNum">Görsel 1</div>
-    <div class="date" id="infoDate"></div>
+    <div class="left">
+      <div class="name-row"><div class="cname" id="infoName">—</div><button class="edit" id="nameBtn" title="İsmi düzenle">✏️</button></div>
+      <div class="sub" id="infoSub"></div>
+    </div>
     <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="q" placeholder="🔍 İsme göre ara / filtrele" enterkeyhint="search">
+    <div class="sorts">
+      <button data-s="eski" class="on">Eski → Yeni</button>
+      <button data-s="yeni">Yeni → Eski</button>
+      <button data-s="az">A → Z</button>
+    </div>
   </div>
 
   <div class="actions">
@@ -125,12 +156,24 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- Kart ismi -->
+<div class="modal" id="nmModal">
+  <div class="sheet">
+    <div class="grab"></div>
+    <div style="font-size:15px;font-weight:700;margin-bottom:12px">Kart ismi <span style="color:var(--muted);font-weight:400">(kelimenin anlamı)</span></div>
+    <div class="field"><input type="text" id="nmInput" placeholder="örn. apple — elma" enterkeyhint="done"></div>
+    <div class="btnrow"><button class="btn btn-primary" id="nmSave">Kaydet</button></div>
+    <div class="btnrow" style="margin-top:8px"><button class="btn btn-ghost" id="nmCancel">İptal</button></div>
+  </div>
+</div>
+
 <!-- Yedek menüsü -->
 <div class="modal" id="bkModal">
   <div class="sheet">
     <div class="grab"></div>
     <div class="menulist">
-      <button id="bkExport"><span>⬇️</span><div><div>Yedeği indir</div><div class="sub">Tüm görseller tek JSON dosyası — Google Drive'a yükleyebilirsin</div></div></button>
+      <button id="bkShare"><span>📤</span><div><div>Drive'a gönder / Paylaş</div><div class="sub">Mobilde önerilen: paylaşım menüsünden Google Drive'ı seç</div></div></button>
+      <button id="bkExport"><span>⬇️</span><div><div>Yedeği dosya olarak indir</div><div class="sub">Bilgisayarda: JSON dosyasını indirip Drive'a yükleyebilirsin</div></div></button>
       <button id="bkImport"><span>⬆️</span><div><div>Geri yükle / Eşitle</div><div class="sub">Drive'dan veya cihazdan yedek dosyası seç</div></div></button>
     </div>
     <div class="btnrow" style="margin-top:4px"><button class="btn btn-ghost" id="bkCancel">Kapat</button></div>
@@ -156,9 +199,13 @@
 const LS='mycards_v1';
 const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 
-let cards=load();          // [{id, ts}] yükleme sırasına göre
-let idx=cards.length-1;    // açılışta EN SON eklenen görsel
+let cards=load();          // [{id, ts, name}]
+let sort='eski';           // eski | yeni | az
+let q='';                  // isim filtresi
+let view=[];               // görünen (filtre+sıralama uygulanmış) liste
+let idx=0;                 // view içindeki konum
 let pendingImport=null;
+let nmTarget=null;         // ismi düzenlenen kart id
 const cache=new Map();     // id -> dataURL
 
 function load(){try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return[]}}
@@ -190,22 +237,41 @@ function to169(src){return new Promise((res,rej)=>{const img=new Image();
 })}
 function fileToDataURL(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(file)})}
 
+/* ---- görünüm listesi: filtre + sıralama ---- */
+function buildView(){
+  const qq=q.trim().toLocaleLowerCase('tr');
+  view=cards.filter(c=>!qq||(c.name||'').toLocaleLowerCase('tr').includes(qq));
+  if(sort==='eski')view.sort((a,b)=>(a.ts||0)-(b.ts||0));
+  else if(sort==='yeni')view.sort((a,b)=>(b.ts||0)-(a.ts||0));
+  else view.sort((a,b)=>{
+    const an=(a.name||'').trim(),bn=(b.name||'').trim();
+    if(!an&&!bn)return(a.ts||0)-(b.ts||0);
+    if(!an)return 1;if(!bn)return -1;          // isimsizler sona
+    return an.localeCompare(bn,'tr');
+  });
+}
+function gotoCard(id){const i=view.findIndex(c=>c.id===id);if(i>=0)idx=i}
+
 /* ---- kart ekleme ---- */
 async function addFromSrc(src){
   const v=await to169(src);
   const id=uid();
   await imgPut(id,v);cache.set(id,v);
-  cards.push({id,ts:Date.now()});save();
-  idx=cards.length-1;      // yeni eklenen görsele git
-  render();
+  cards.push({id,ts:Date.now(),name:''});save();
+  // yeni kart her zaman görünsün: filtreyi temizle
+  if(q){q='';document.getElementById('q').value=''}
+  render();gotoCard(id);setPos(false);update();
+  return id;
 }
 async function addFiles(files){
-  let n=0;
+  const ids=[];
   for(const f of files){
     if(!f.type.startsWith('image/'))continue;
-    try{await addFromSrc(await fileToDataURL(f));n++}catch(e){}
+    try{ids.push(await addFromSrc(await fileToDataURL(f)))}catch(e){}
   }
-  if(n)toast(n+' görsel eklendi ✓');else toast('Görsel eklenemedi');
+  if(!ids.length){toast('Görsel eklenemedi');return}
+  toast(ids.length+' görsel eklendi ✓');
+  openName(ids[ids.length-1]);   // son eklenene isim ver
 }
 async function pasteFromClipboard(){
   try{
@@ -213,7 +279,8 @@ async function pasteFromClipboard(){
     for(const it of items){
       const type=it.types.find(t=>t.startsWith('image/'));
       if(type){const blob=await it.getType(type);
-        await addFromSrc(await fileToDataURL(blob));toast('Panodaki görsel eklendi ✓');return}
+        const id=await addFromSrc(await fileToDataURL(blob));
+        toast('Panodaki görsel eklendi ✓');openName(id);return}
     }
     toast('Panoda görsel bulunamadı — önce bir resim kopyala');
   }catch(e){toast('Pano erişilemedi — Ctrl+V ile yapıştırmayı dene')}
@@ -224,18 +291,23 @@ function fmtDate(ts){const d=new Date(ts);
   return d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear()+' '+
     String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function render(){
+  buildView();
   const track=document.getElementById('track');
-  const has=cards.length>0;
-  document.getElementById('empty').style.display=has?'none':'flex';
+  const has=view.length>0;
+  const emp=document.getElementById('empty');
+  emp.style.display=has?'none':'flex';
+  if(!has)emp.innerHTML=cards.length
+    ?'<div class="big">🔍</div>Aramayla eşleşen kart yok.'
+    :'<div class="big">🃏</div>Henüz görsel yok.<br>Aşağıdan <b>görsel ekle</b> ya da kopyaladığın resmi <b>yapıştır</b>.';
   document.getElementById('counter').style.display=has?'':'none';
   document.getElementById('delBtn').style.display=has?'':'none';
   document.getElementById('info').style.display=has?'flex':'none';
   document.getElementById('arrL').style.display=has?'':'none';
   document.getElementById('arrR').style.display=has?'':'none';
   if(!has){track.innerHTML='';return}
-  if(idx<0)idx=0;if(idx>cards.length-1)idx=cards.length-1;
-  track.innerHTML=cards.map(c=>`<div class="slide" data-id="${c.id}"></div>`).join('');
-  cards.forEach(async c=>{
+  if(idx<0)idx=0;if(idx>view.length-1)idx=view.length-1;
+  track.innerHTML=view.map(c=>`<div class="slide" data-id="${c.id}"></div>`).join('');
+  view.forEach(async c=>{
     const v=await imgGet(c.id);
     const el=track.querySelector(`.slide[data-id="${c.id}"]`);
     if(v&&el&&!el.querySelector('img')){const im=new Image();im.src=v;el.appendChild(im)}
@@ -249,16 +321,20 @@ function setPos(anim){
   track.style.transform=`translateX(${-idx*100}%)`;
 }
 function update(){
-  document.getElementById('counter').textContent=(idx+1)+' / '+cards.length;
-  document.getElementById('infoNum').textContent='Görsel '+(idx+1);
-  document.getElementById('infoDate').textContent=cards[idx]?fmtDate(cards[idx].ts):'';
+  if(!view.length)return;
+  const c=view[idx];
+  document.getElementById('counter').textContent=(idx+1)+' / '+view.length;
+  const nm=document.getElementById('infoName');
+  if((c.name||'').trim()){nm.textContent=c.name;nm.classList.remove('unnamed')}
+  else{nm.textContent='İsimsiz kart — ✏️ ile anlamını yaz';nm.classList.add('unnamed')}
+  document.getElementById('infoSub').textContent='Görsel '+(idx+1)+' / '+view.length+' • '+fmtDate(c.ts);
   document.getElementById('arrL').disabled=idx<=0;
-  document.getElementById('arrR').disabled=idx>=cards.length-1;
+  document.getElementById('arrR').disabled=idx>=view.length-1;
   const dots=document.getElementById('dots');
-  dots.innerHTML=cards.length<=24?cards.map((_,i)=>`<i class="${i===idx?'on':''}"></i>`).join(''):'';
+  dots.innerHTML=view.length<=24?view.map((_,i)=>`<i class="${i===idx?'on':''}"></i>`).join(''):'';
 }
 function go(d,anim=true){
-  const n=Math.max(0,Math.min(cards.length-1,idx+d));
+  const n=Math.max(0,Math.min(view.length-1,idx+d));
   if(n===idx){setPos(anim);return}
   idx=n;setPos(anim);update();
 }
@@ -268,7 +344,7 @@ function go(d,anim=true){
   const stage=document.getElementById('stage'),track=document.getElementById('track');
   let x0=null,dx=0,drag=false;
   stage.addEventListener('pointerdown',e=>{
-    if(!cards.length||e.target.closest('button'))return;
+    if(!view.length||e.target.closest('button'))return;
     x0=e.clientX;dx=0;drag=true;track.classList.remove('anim');
     stage.setPointerCapture(e.pointerId);
   });
@@ -276,8 +352,7 @@ function go(d,anim=true){
     if(!drag)return;dx=e.clientX-x0;
     const w=stage.clientWidth;
     let off=-idx*100+dx/w*100;
-    // kenarlarda direnç
-    if((idx===0&&dx>0)||(idx===cards.length-1&&dx<0))off=-idx*100+dx/w*35;
+    if((idx===0&&dx>0)||(idx===view.length-1&&dx<0))off=-idx*100+dx/w*35;
     track.style.transform=`translateX(${off}%)`;
   });
   const end=()=>{
@@ -291,24 +366,58 @@ function go(d,anim=true){
   stage.addEventListener('pointercancel',end);
 })();
 
+/* ---- isim düzenleme ---- */
+function openName(id){
+  nmTarget=id;
+  const c=cards.find(x=>x.id===id);if(!c)return;
+  document.getElementById('nmInput').value=c.name||'';
+  document.getElementById('nmModal').classList.add('open');
+  setTimeout(()=>document.getElementById('nmInput').focus(),100);
+}
+function saveName(){
+  const c=cards.find(x=>x.id===nmTarget);
+  if(c){c.name=document.getElementById('nmInput').value.trim();save()}
+  document.getElementById('nmModal').classList.remove('open');
+  render();if(c)gotoCard(c.id);setPos(false);update();
+  nmTarget=null;
+}
+
 /* ---- silme ---- */
 async function delCurrent(){
-  if(!cards.length)return;
-  if(!confirm('Görsel '+(idx+1)+' silinsin mi?'))return;
-  const c=cards[idx];
+  if(!view.length)return;
+  const c=view[idx];
+  const nm=(c.name||'').trim();
+  if(!confirm((nm?'"'+nm+'"':'Görsel '+(idx+1))+' silinsin mi?'))return;
   await imgDel(c.id);
-  cards.splice(idx,1);save();
-  if(idx>cards.length-1)idx=cards.length-1;
+  cards=cards.filter(x=>x.id!==c.id);save();
   render();
 }
 
 /* ---- Yedek / Eşitleme ---- */
-async function doExport(){
+function fname(){const d=new Date();
+  return 'mycards-yedek-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json'}
+async function exportJSON(){
   const images=await imgAll();
-  const blob=new Blob([JSON.stringify({app:'MyCards',v:1,exportedAt:new Date().toISOString(),cards,images})],{type:'application/json'});
+  return JSON.stringify({app:'MyCards',v:2,exportedAt:new Date().toISOString(),cards,images});
+}
+async function doShare(){
+  try{
+    const file=new File([await exportJSON()],fname(),{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'MyCards yedeği'});
+      closeBk();toast('Paylaşıldı ✓ — Drive\'ı seçtiysen yedek Drive\'da');
+    }else{
+      toast('Bu tarayıcı dosya paylaşımını desteklemiyor — "Yedeği indir"i kullan');
+    }
+  }catch(e){
+    if(e&&e.name==='AbortError'){closeBk();return}
+    toast('Paylaşım yapılamadı — "Yedeği indir"i dene');
+  }
+}
+async function doExport(){
+  const blob=new Blob([await exportJSON()],{type:'application/json'});
   const url=URL.createObjectURL(blob);const a=document.createElement('a');
-  const d=new Date();
-  a.href=url;a.download='mycards-yedek-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json';a.click();
+  a.href=url;a.download=fname();document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
   closeBk();
 }
@@ -328,21 +437,24 @@ async function applyImport(merge){
   if(!pendingImport)return;
   const inc=pendingImport;
   if(merge){
-    const have=new Set(cards.map(c=>c.id));
-    let added=0;
+    const map=new Map(cards.map(c=>[c.id,c]));
+    let added=0,named=0;
     for(const c of inc.cards){
-      if(have.has(c.id))continue;
-      const v=inc.images[c.id];if(!v)continue;
-      await imgPut(c.id,v);cards.push(c);added++;
+      const cur=map.get(c.id);
+      if(!cur){
+        const v=inc.images[c.id];if(!v)continue;
+        await imgPut(c.id,v);cards.push({id:c.id,ts:c.ts||Date.now(),name:c.name||''});added++;
+      }else if((c.name||'').trim()&&!(cur.name||'').trim()){
+        cur.name=c.name;named++;   // isim eşitleme: boş olana yedektekini yaz
+      }
     }
-    cards.sort((a,b)=>(a.ts||0)-(b.ts||0)); // yükleme sırası korunur
-    save();idx=cards.length-1;render();
-    toast('Eşitlendi ✓ '+added+' yeni görsel. Toplam '+cards.length+'.');
+    save();render();
+    toast('Eşitlendi ✓ '+added+' yeni görsel'+(named?', '+named+' isim':'')+'. Toplam '+cards.length+'.');
   }else{
     for(const c of cards)await imgDel(c.id);
-    cards=inc.cards.slice().sort((a,b)=>(a.ts||0)-(b.ts||0));
+    cards=inc.cards.map(c=>({id:c.id,ts:c.ts||Date.now(),name:c.name||''}));
     for(const c of cards){if(inc.images[c.id])await imgPut(c.id,inc.images[c.id])}
-    save();idx=cards.length-1;render();
+    save();render();
     toast('Geri yüklendi ✓ ('+cards.length+' görsel)');
   }
   pendingImport=null;
@@ -353,29 +465,44 @@ function closeBk(){document.getElementById('bkModal').classList.remove('open')}
 /* ---- toast ---- */
 let toastT=null;
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
-  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3000)}
 
 /* ---- Olaylar ---- */
 document.getElementById('addBtn').onclick=()=>document.getElementById('fPick').click();
 document.getElementById('fPick').onchange=e=>{if(e.target.files.length)addFiles([...e.target.files]);e.target.value=''};
 document.getElementById('pasteBtn').onclick=pasteFromClipboard;
 window.addEventListener('paste',async e=>{
+  if(e.target.closest&&e.target.closest('input,textarea'))return;
   const items=[...(e.clipboardData||{}).items||[]].filter(i=>i.type.startsWith('image/'));
   if(!items.length)return;
   e.preventDefault();
-  for(const it of items){const f=it.getAsFile();if(f){await addFromSrc(await fileToDataURL(f))}}
-  toast('Panodaki görsel eklendi ✓');
+  let last=null;
+  for(const it of items){const f=it.getAsFile();if(f){last=await addFromSrc(await fileToDataURL(f))}}
+  if(last){toast('Panodaki görsel eklendi ✓');openName(last)}
+});
+document.getElementById('q').addEventListener('input',e=>{q=e.target.value;idx=0;render()});
+document.querySelectorAll('.sorts button').forEach(b=>b.onclick=()=>{
+  sort=b.dataset.s;
+  document.querySelectorAll('.sorts button').forEach(x=>x.classList.toggle('on',x===b));
+  const cur=view[idx];render();if(cur)gotoCard(cur.id);setPos(false);update();
 });
 document.getElementById('arrL').onclick=()=>go(-1);
 document.getElementById('arrR').onclick=()=>go(1);
 window.addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('input,textarea'))return;
   if(e.key==='ArrowLeft')go(-1);
   if(e.key==='ArrowRight')go(1);
 });
 document.getElementById('delBtn').onclick=delCurrent;
+document.getElementById('nameBtn').onclick=()=>{if(view[idx])openName(view[idx].id)};
+document.getElementById('nmSave').onclick=saveName;
+document.getElementById('nmCancel').onclick=()=>{nmTarget=null;document.getElementById('nmModal').classList.remove('open')};
+document.getElementById('nmInput').addEventListener('keydown',e=>{if(e.key==='Enter')saveName()});
+document.getElementById('nmModal').onclick=e=>{if(e.target.id==='nmModal'){nmTarget=null;document.getElementById('nmModal').classList.remove('open')}};
 document.getElementById('menuBtn').onclick=()=>document.getElementById('bkModal').classList.add('open');
 document.getElementById('bkCancel').onclick=closeBk;
 document.getElementById('bkModal').onclick=e=>{if(e.target.id==='bkModal')closeBk()};
+document.getElementById('bkShare').onclick=doShare;
 document.getElementById('bkExport').onclick=doExport;
 document.getElementById('bkImport').onclick=()=>document.getElementById('fImport').click();
 document.getElementById('fImport').onchange=e=>{if(e.target.files[0])doImport(e.target.files[0]);e.target.value=''};
@@ -383,7 +510,12 @@ document.getElementById('mgMerge').onclick=()=>applyImport(true);
 document.getElementById('mgReplace').onclick=()=>{if(confirm('Bu cihazdaki görseller silinip yedektekilerle DEĞİŞTİRİLECEK. Emin misin?'))applyImport(false)};
 document.getElementById('mgCancel').onclick=()=>{pendingImport=null;document.getElementById('mgModal').classList.remove('open')};
 
+// açılış: en son eklenen görsele git
 render();
+if(cards.length){
+  const newest=cards.reduce((a,b)=>(b.ts||0)>(a.ts||0)?b:a);
+  gotoCard(newest.id);setPos(false);update();
+}
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 </script>
 </body>
