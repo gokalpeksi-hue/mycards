@@ -93,9 +93,10 @@
 
   /* Tam ekran görüntüleyici */
   .fsview{position:fixed;inset:0;background:#000;z-index:150;display:none;align-items:center;justify-content:center;
-    touch-action:pan-y;user-select:none}
+    touch-action:none;user-select:none;overflow:hidden}
   .fsview.open{display:flex}
-  .fsview img{max-width:100vw;max-height:100vh;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+  .fsview img{max-width:100vw;max-height:100vh;object-fit:contain;pointer-events:none;-webkit-user-drag:none;
+    will-change:transform}
   .fscap{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));text-align:center;
     font-size:17px;font-weight:800;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.9);padding:0 60px;pointer-events:none}
   .fscount{position:fixed;top:calc(12px + env(safe-area-inset-top));left:14px;background:rgba(0,0,0,.55);
@@ -384,10 +385,10 @@ function go(d,anim=true){
 /* ---- elle kaydırma (pointer) ---- */
 (()=>{
   const stage=document.getElementById('stage'),track=document.getElementById('track');
-  let x0=null,dx=0,drag=false;
+  let x0=null,dx=0,drag=false,t0=0;
   stage.addEventListener('pointerdown',e=>{
     if(!view.length||e.target.closest('button'))return;
-    x0=e.clientX;dx=0;drag=true;track.classList.remove('anim');
+    x0=e.clientX;dx=0;drag=true;t0=performance.now();track.classList.remove('anim');
     stage.setPointerCapture(e.pointerId);
   });
   stage.addEventListener('pointermove',e=>{
@@ -400,7 +401,9 @@ function go(d,anim=true){
   const end=e=>{
     if(!drag)return;drag=false;
     const w=stage.clientWidth;
-    if(Math.abs(dx)>Math.max(40,w*.12))go(dx<0?1:-1);
+    const dt=Math.max(1,performance.now()-t0);
+    const flick=Math.abs(dx)>20&&Math.abs(dx)/dt>0.35;   // kısa ama hızlı fiske de geçirsin
+    if(Math.abs(dx)>Math.max(32,w*.08)||flick)go(dx<0?1:-1);
     else{
       setPos(true);
       if(e&&e.type==='pointerup'&&Math.abs(dx)<8)openFS(); // sürükleme değil, tek dokunuş → tam ekran
@@ -411,11 +414,24 @@ function go(d,anim=true){
   stage.addEventListener('pointercancel',end);
 })();
 
-/* ---- tam ekran görüntüleyici ---- */
+/* ---- tam ekran görüntüleyici (zoom + pan + kaydırma) ---- */
+let fsScale=1,fsTx=0,fsTy=0;
 function fsOpen(){return document.getElementById('fsView').classList.contains('open')}
+function fsApply(anim){
+  const im=document.getElementById('fsImg');
+  im.style.transition=anim?'transform .22s ease':'none';
+  im.style.transform=`translate(${fsTx}px,${fsTy}px) scale(${fsScale})`;
+}
+function fsClampPan(){
+  const mx=(fsScale-1)*innerWidth/2,my=(fsScale-1)*innerHeight/2;
+  fsTx=Math.max(-mx,Math.min(mx,fsTx));
+  fsTy=Math.max(-my,Math.min(my,fsTy));
+}
+function fsReset(anim){fsScale=1;fsTx=0;fsTy=0;fsApply(anim)}
 async function fsRefresh(){
   if(!fsOpen()||!view.length)return;
   const c=view[idx];
+  fsReset(false);
   const v=await imgGet(c.id);
   if(v)document.getElementById('fsImg').src=v;
   document.getElementById('fsCap').textContent=(c.name||'').trim()||'';
@@ -426,22 +442,82 @@ function openFS(){
   document.getElementById('fsView').classList.add('open');
   fsRefresh();
 }
-function closeFS(){document.getElementById('fsView').classList.remove('open')}
-(()=>{ // tam ekranda: kaydır → önceki/sonraki, dokun → kapat
+function closeFS(){document.getElementById('fsView').classList.remove('open');fsReset(false)}
+(()=>{
   const fs=document.getElementById('fsView');
-  let x0=null,dx=0,down=false;
+  const pts=new Map();          // aktif parmaklar (pointerId -> {x,y})
+  let startDist=0,startScale=1,startTx=0,startTy=0,startMX=0,startMY=0; // pinch başlangıcı
+  let x0=0,y0=0,dx=0,dy=0,t0=0,pinched=false,lastTap=0,tapTimer=null;
+  const mid=()=>{const a=[...pts.values()];
+    return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}};
+  function dblZoom(px,py){ // çift dokunuş: 2.5x yakınlaş / geri dön
+    if(fsScale>1.2){fsReset(true);return}
+    const s=2.5; // dokunulan nokta sabit kalacak şekilde yakınlaş
+    fsTx=(px-innerWidth/2)*(1-s);fsTy=(py-innerHeight/2)*(1-s);
+    fsScale=s;fsClampPan();fsApply(true);
+  }
   fs.addEventListener('pointerdown',e=>{
     if(e.target.closest('button'))return;
-    x0=e.clientX;dx=0;down=true;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===1){x0=e.clientX;y0=e.clientY;dx=0;dy=0;t0=performance.now();pinched=false}
+    else if(pts.size===2){ // pinch başlıyor
+      const m=mid();startDist=m.d||1;startScale=fsScale;startTx=fsTx;startTy=fsTy;startMX=m.x;startMY=m.y;
+      pinched=true;clearTimeout(tapTimer);lastTap=0;
+    }
   });
-  fs.addEventListener('pointermove',e=>{if(down)dx=e.clientX-x0});
-  fs.addEventListener('pointerup',()=>{
-    if(!down)return;down=false;
-    if(Math.abs(dx)>40){go(dx<0?1:-1);fsRefresh()}
-    else closeFS();
-    dx=0;
+  fs.addEventListener('pointermove',e=>{
+    const prev=pts.get(e.pointerId);if(!prev)return;
+    const mdx=e.clientX-prev.x,mdy=e.clientY-prev.y;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===2){ // iki parmak: yakınlaştır/uzaklaştır + kaydır
+      const m=mid();
+      fsScale=Math.max(1,Math.min(5,startScale*m.d/startDist));
+      fsTx=startTx+(m.x-startMX);fsTy=startTy+(m.y-startMY);
+      fsClampPan();fsApply(false);
+    }else if(pts.size===1&&!pinched){
+      dx=e.clientX-x0;dy=e.clientY-y0;
+      if(fsScale>1){ // yakınken tek parmak: görüntü içinde gez
+        fsTx+=mdx;fsTy+=mdy;fsClampPan();fsApply(false);
+      }else{ // normalde: görsel parmağı takip etsin (kaydırma hissi)
+        const im=document.getElementById('fsImg');
+        im.style.transition='none';im.style.transform=`translateX(${dx}px)`;
+      }
+    }
   });
-  fs.addEventListener('pointercancel',()=>{down=false;dx=0});
+  const up=e=>{
+    if(!pts.has(e.pointerId))return;
+    pts.delete(e.pointerId);
+    if(pts.size>0)return;                    // hâlâ parmak var
+    if(pinched){if(fsScale<1.06)fsReset(true);else fsApply(true);return}
+    if(fsScale>1){                            // yakınken: çift dokunuş = normale dön
+      if(Math.abs(dx)<8&&Math.abs(dy)<8){
+        const now=performance.now();
+        if(now-lastTap<320){lastTap=0;fsReset(true)}
+        else lastTap=now;
+      }else fsApply(true);                    // gezinme bitti
+      dx=0;dy=0;return;
+    }
+    const dt=Math.max(1,performance.now()-t0);
+    const flick=Math.abs(dx)>22&&Math.abs(dx)/dt>0.35;      // hızlı fiske
+    if(Math.abs(dx)>56||flick){go(dx<0?1:-1)}               // update() → fsRefresh
+    else if(Math.abs(dx)<8&&Math.abs(dy)<8){                 // dokunuş
+      const now=performance.now();
+      if(now-lastTap<320){clearTimeout(tapTimer);lastTap=0;dblZoom(e.clientX,e.clientY)}
+      else{lastTap=now;tapTimer=setTimeout(closeFS,330)}     // tek dokunuş: kapat (çift bekle)
+    }else fsReset(true);                                     // yarım kaydırma: yerine otur
+    dx=0;dy=0;
+  };
+  fs.addEventListener('pointerup',up);
+  fs.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);if(!pts.size){fsApply(true)}});
+  fs.addEventListener('wheel',e=>{ // masaüstü: tekerlekle zoom (imleç odaklı)
+    e.preventDefault();
+    const s0=fsScale;
+    const s=Math.max(1,Math.min(5,s0*(e.deltaY<0?1.18:1/1.18)));
+    const ox=e.clientX-innerWidth/2,oy=e.clientY-innerHeight/2;
+    fsTx=ox-(ox-fsTx)*(s/s0);fsTy=oy-(oy-fsTy)*(s/s0);
+    fsScale=s;if(s===1){fsTx=0;fsTy=0}
+    fsClampPan();fsApply(false);
+  },{passive:false});
 })();
 document.getElementById('fsClose').onclick=closeFS;
 
