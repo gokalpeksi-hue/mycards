@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#071019">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MyCards">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>MyCards</title>
+<style>
+  :root{
+    --bg:#071019; --card:#0e1c2b; --card2:#14293e; --line:#1f3b56;
+    --txt:#fff; --muted:#8fb3cf; --accent:#06b6d4; --accent2:#67e8f9;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:linear-gradient(165deg,#071019,#050b12);color:var(--txt);min-height:100vh;
+    padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+  .wrap{max-width:900px;margin:0 auto;padding:14px}
+  header{position:sticky;top:0;z-index:50;background:rgba(7,16,25,.94);backdrop-filter:blur(10px);
+    padding:calc(8px + env(safe-area-inset-top)) 0 8px;border-bottom:1px solid var(--line)}
+  .wrap-h{max-width:900px;margin:0 auto;padding:0 14px;display:flex;align-items:center;gap:9px}
+  .wrap-h .logo{width:30px;height:30px;border-radius:9px;flex:none}
+  .wrap-h h1{font-size:18px;margin:0;font-weight:800}
+  .menu-btn{background:var(--card2);border:1px solid var(--line);color:var(--txt);width:38px;height:38px;
+    border-radius:11px;font-size:17px;cursor:pointer;flex:none;margin-left:auto}
+
+  /* 16:9 sahne */
+  .stage{position:relative;aspect-ratio:16/9;background:var(--card);border:1px solid var(--line);
+    border-radius:18px;overflow:hidden;margin-top:16px;touch-action:pan-y;user-select:none;
+    box-shadow:0 18px 44px -18px rgba(6,182,212,.35)}
+  .track{display:flex;height:100%;will-change:transform}
+  .track.anim{transition:transform .28s cubic-bezier(.22,.9,.3,1)}
+  .slide{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;background:#050b12}
+  .slide img{width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+  .counter{position:absolute;top:10px;right:12px;z-index:5;background:rgba(5,11,18,.72);backdrop-filter:blur(6px);
+    border:1px solid rgba(103,232,249,.35);color:var(--accent2);font-size:13px;font-weight:800;
+    padding:5px 12px;border-radius:99px}
+  .del{background:var(--card2);border:1px solid rgba(248,113,113,.45);color:#fca5a5;width:32px;height:32px;
+    border-radius:9px;font-size:14px;cursor:pointer;flex:none;display:inline-flex;align-items:center;justify-content:center}
+  .arr{position:absolute;top:50%;transform:translateY(-50%);z-index:5;background:rgba(5,11,18,.6);
+    backdrop-filter:blur(6px);border:1px solid var(--line);color:#fff;width:38px;height:56px;
+    font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .arr.l{left:0;border-radius:0 14px 14px 0;border-left:none}
+  .arr.r{right:0;border-radius:14px 0 0 14px;border-right:none}
+  .arr:disabled{opacity:.25;cursor:default}
+  .stage .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    color:var(--muted);font-size:14px;line-height:1.7;text-align:center;padding:16px}
+  .stage .empty .big{font-size:44px;margin-bottom:8px}
+
+  /* alt bilgi: kart ismi + numara */
+  .info{display:flex;align-items:flex-start;gap:10px;margin-top:14px}
+  .info .left{flex:1;min-width:0}
+  .name-row{display:flex;align-items:center;gap:8px}
+  .cname{font-size:21px;font-weight:800;color:var(--accent2);word-break:break-word;line-height:1.25}
+  .cname.unnamed{color:var(--muted);font-weight:600;font-style:italic;font-size:16px}
+  .edit{background:var(--card2);border:1px solid var(--line);color:var(--txt);width:32px;height:32px;
+    border-radius:9px;font-size:14px;cursor:pointer;flex:none}
+  .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .dots{display:flex;gap:5px;align-items:center;max-width:40%;overflow:hidden;flex-wrap:wrap;justify-content:flex-end;padding-top:8px}
+  .dots i{width:7px;height:7px;border-radius:99px;background:var(--line);flex:none}
+  .dots i.on{background:var(--accent2);width:20px}
+
+  /* arama + sıralama */
+  .toolbar{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;align-items:center}
+  .toolbar input{flex:1;min-width:150px;padding:11px 13px;border-radius:12px;border:1px solid var(--line);
+    background:var(--card);color:var(--txt);font-size:14px;font-family:inherit}
+  .toolbar input::placeholder{color:var(--muted)}
+  .sorts{display:flex;gap:6px}
+  .sorts button{padding:10px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card);
+    color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .sorts button.on{color:var(--accent2);border-color:var(--accent);background:var(--card2)}
+
+  /* eylem butonları */
+  .actions{display:flex;gap:10px;margin-top:14px}
+  .abtn{flex:1;padding:15px 8px;border-radius:14px;border:1px solid var(--line);background:var(--card);
+    color:var(--txt);font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;
+    justify-content:center;gap:8px}
+  .abtn.primary{background:var(--accent);border-color:var(--accent);color:#022530}
+  .hint{text-align:center;color:var(--muted);font-size:12px;margin-top:12px}
+  .hint b{color:var(--accent2)}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));
+    background:var(--card2);border:1px solid var(--accent);color:var(--accent2);padding:10px 18px;
+    border-radius:99px;font-size:13px;font-weight:700;z-index:200;display:none;max-width:90vw;text-align:center}
+  .toast.show{display:block}
+
+  /* Tam ekran görüntüleyici */
+  .fsview{position:fixed;inset:0;background:#000;z-index:150;display:none;align-items:center;justify-content:center;
+    touch-action:none;user-select:none;overflow:hidden}
+  .fsview.open{display:flex}
+  .fsview img{max-width:100vw;max-height:100vh;object-fit:contain;pointer-events:none;-webkit-user-drag:none;
+    will-change:transform}
+  .fscap{position:fixed;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));text-align:center;
+    font-size:17px;font-weight:800;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.9);padding:0 60px;pointer-events:none}
+  .fscount{position:fixed;top:calc(12px + env(safe-area-inset-top));left:14px;background:rgba(0,0,0,.55);
+    border:1px solid rgba(103,232,249,.35);color:var(--accent2);font-size:13px;font-weight:800;
+    padding:5px 12px;border-radius:99px;pointer-events:none}
+  .fsclose{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;background:rgba(0,0,0,.55);
+    border:1px solid rgba(255,255,255,.3);color:#fff;width:38px;height:38px;border-radius:99px;
+    font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+
+  /* Modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:100;display:none;align-items:flex-end;justify-content:center}
+  .modal.open{display:flex}
+  .sheet{background:var(--card);width:100%;max-width:900px;border-radius:22px 22px 0 0;padding:18px;
+    padding-bottom:calc(18px + env(safe-area-inset-bottom));max-height:94vh;overflow:auto;border:1px solid var(--line)}
+  .grab{width:40px;height:4px;background:var(--line);border-radius:99px;margin:0 auto 16px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:7px;font-weight:600}
+  .field input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);background:#081420;
+    color:var(--txt);font-size:16px;font-family:inherit}
+  .btnrow{display:flex;gap:10px;margin-top:8px}
+  .btn{flex:1;padding:14px;border-radius:13px;border:none;font-size:15px;font-weight:700;cursor:pointer}
+  .btn-primary{background:var(--accent);color:#022530}
+  .btn-ghost{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+  .menulist button{width:100%;text-align:left;background:#081420;border:1px solid var(--line);color:var(--txt);
+    border-radius:13px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;margin-bottom:9px;display:flex;gap:10px;align-items:center}
+  .menulist .sub{font-size:12px;color:var(--muted);font-weight:400;margin-top:2px}
+  .syncst{font-size:12px;color:var(--muted);margin:10px 2px 4px;line-height:1.5}
+  .syncst b{color:var(--accent2)}
+  .divider{height:1px;background:var(--line);margin:14px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap-h">
+    <img src="icon-192.png" class="logo" alt="MyCards">
+    <h1>MyCards</h1>
+    <button class="menu-btn" id="menuBtn" title="Yedek">⋯</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="stage" id="stage">
+    <div class="counter" id="counter" style="display:none">0 / 0</div>
+    <button class="arr l" id="arrL">‹</button>
+    <button class="arr r" id="arrR">›</button>
+    <div class="track" id="track"></div>
+    <div class="empty" id="empty"><div class="big">🃏</div>Henüz görsel yok.<br>Aşağıdan <b>görsel ekle</b> ya da kopyaladığın resmi <b>yapıştır</b>.</div>
+  </div>
+
+  <div class="info" id="info" style="display:none">
+    <div class="left">
+      <div class="name-row"><div class="cname" id="infoName">—</div><button class="edit" id="nameBtn" title="İsmi düzenle">✏️</button><button class="del" id="delBtn" style="display:none" title="Bu görseli sil">🗑</button></div>
+      <div class="sub" id="infoSub"></div>
+    </div>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="q" placeholder="🔍 İsme göre ara / filtrele" enterkeyhint="search">
+    <div class="sorts">
+      <button data-s="eski" class="on">Eski → Yeni</button>
+      <button data-s="yeni">Yeni → Eski</button>
+      <button data-s="az">A → Z</button>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="abtn primary" id="addBtn">🖼️ Görsel ekle</button>
+    <button class="abtn" id="pasteBtn">📋 Yapıştır</button>
+  </div>
+  <div class="hint">İpucu: görselin üzerinde <b>sağa / sola kaydır</b> • kopyaladığın resmi <b>Ctrl+V</b> ile de ekleyebilirsin</div>
+  <input type="file" id="fPick" accept="image/*" multiple hidden>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Tam ekran görüntüleyici -->
+<div class="fsview" id="fsView">
+  <img id="fsImg" alt="">
+  <div class="fscount" id="fsCount"></div>
+  <div class="fscap" id="fsCap"></div>
+  <button class="fsclose" id="fsClose">✕</button>
+</div>
+
+<!-- Kart ismi -->
+<div class="modal" id="nmModal">
+  <div class="sheet">
+    <div class="grab"></div>
+    <div style="font-size:15px;font-weight:700;margin-bottom:12px">Kart ismi <span style="color:var(--muted);font-weight:400">(kelimenin anlamı)</span></div>
+    <div class="field"><input type="text" id="nmInput" placeholder="örn. apple — elma" enterkeyhint="done"></div>
+    <div class="btnrow"><button class="btn btn-primary" id="nmSave">Kaydet</button></div>
+    <div class="btnrow" style="margin-top:8px"><button class="btn btn-ghost" id="nmCancel">İptal</button></div>
+  </div>
+</div>
+
+<!-- Yedek menüsü -->
+<div class="modal" id="bkModal">
+  <div class="sheet">
+    <div class="grab"></div>
+
+    <div style="font-size:15px;font-weight:700;margin-bottom:10px">☁️ Bulut yedek <span style="color:var(--muted);font-weight:400">(otomatik — önerilen)</span></div>
+    <div class="field" style="margin-bottom:10px">
+      <input type="text" id="syncCode" placeholder="Senkron kodu — iki cihazda aynısını yaz" autocapitalize="off" autocomplete="off">
+    </div>
+    <div class="btnrow" style="margin-top:0">
+      <button class="btn btn-primary" id="syncPush">⬆ Buluta yedekle</button>
+      <button class="btn btn-ghost" id="syncPull">⬇ Buluttan getir</button>
+    </div>
+    <div class="syncst" id="syncSt"></div>
+
+    <div class="divider"></div>
+
+    <div class="menulist">
+      <button id="bkShare"><span>📤</span><div><div>Drive'a gönder / Paylaş</div><div class="sub">Dosyayı paylaşım menüsünden Google Drive'a gönder</div></div></button>
+      <button id="bkExport"><span>⬇️</span><div><div>Yedeği dosya olarak indir</div><div class="sub">Bilgisayarda: JSON dosyasını indirip Drive'a yükleyebilirsin</div></div></button>
+      <button id="bkImport"><span>⬆️</span><div><div>Dosyadan geri yükle</div><div class="sub">Drive'dan veya cihazdan yedek dosyası seç</div></div></button>
+    </div>
+    <div class="btnrow" style="margin-top:4px"><button class="btn btn-ghost" id="bkCancel">Kapat</button></div>
+    <input type="file" id="fImport" accept="application/json,.json" hidden>
+  </div>
+</div>
+
+<!-- İçe aktarma seçimi -->
+<div class="modal" id="mgModal">
+  <div class="sheet">
+    <div class="grab"></div>
+    <div style="font-size:15px;font-weight:700;margin-bottom:6px">Yedek nasıl yüklensin?</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:14px" id="mgInfo"></div>
+    <div class="menulist">
+      <button id="mgMerge"><span>🔀</span><div><div>Birleştir (önerilen)</div><div class="sub">İki cihazdaki görselleri eşitler — hiçbir şey silinmez</div></div></button>
+      <button id="mgReplace"><span>♻️</span><div><div>Tümünü değiştir</div><div class="sub">Bu cihazdaki görseller silinir, yalnızca yedektekiler kalır</div></div></button>
+    </div>
+    <div class="btnrow" style="margin-top:4px"><button class="btn btn-ghost" id="mgCancel">İptal</button></div>
+  </div>
+</div>
+
+<script>
+const LS='mycards_v1';
+const API='https://urun-fiyat-takip.onrender.com';
+const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+
+let cards=load();          // [{id, ts, name}]
+let sort='eski';           // eski | yeni | az
+let q='';                  // isim filtresi
+let view=[];               // görünen (filtre+sıralama uygulanmış) liste
+let idx=0;                 // view içindeki konum
+let pendingImport=null;
+let nmTarget=null;         // ismi düzenlenen kart id
+const cache=new Map();     // id -> dataURL
+
+let syncCode=localStorage.getItem('mycards_sync_code')||'';
+let dels=(function(){try{return JSON.parse(localStorage.getItem('mycards_dels'))||{}}catch(e){return{}}})();
+function persistDels(){try{localStorage.setItem('mycards_dels',JSON.stringify(dels))}catch(e){}}
+
+function load(){try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return[]}}
+function save(){localStorage.setItem(LS,JSON.stringify(cards));scheduleSync()}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+/* ---- IndexedDB (görseller) ---- */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('mycards',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('imgs');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function imgPut(id,v){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('imgs','readwrite');t.objectStore('imgs').put(v,id);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+async function imgGet(id){if(cache.has(id))return cache.get(id);const db=await idb();return new Promise(res=>{const t=db.transaction('imgs','readonly');const q=t.objectStore('imgs').get(id);
+  q.onsuccess=()=>{if(q.result)cache.set(id,q.result);res(q.result||null)};q.onerror=()=>res(null)})}
+async function imgDel(id){cache.delete(id);const db=await idb();return new Promise(res=>{const t=db.transaction('imgs','readwrite');t.objectStore('imgs').delete(id);t.oncomplete=()=>res();t.onerror=()=>res()})}
+async function imgAll(){const db=await idb();return new Promise(res=>{const out={};const t=db.transaction('imgs','readonly');const c=t.objectStore('imgs').openCursor();
+  c.onsuccess=e=>{const cur=e.target.result;if(cur){out[cur.key]=cur.value;cur.continue()}else res(out)};c.onerror=()=>res(out)})}
+
+/* ---- görseli hazırla: en-boy korunur (KIRPILMAZ), şeffaflık beyazla doldurulur ---- */
+function to169(src){return new Promise((res,rej)=>{const img=new Image();
+  img.onload=()=>{
+    const MAX=1440; // uzun kenar — kalite ile bulut senkron yükü arasında denge
+    let w=img.width,h=img.height;
+    const s=Math.min(1,MAX/Math.max(w,h));
+    w=Math.max(1,Math.round(w*s));h=Math.max(1,Math.round(h*s));
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    const cx=cv.getContext('2d');
+    cx.fillStyle='#ffffff';cx.fillRect(0,0,w,h); // PNG şeffaflığı siyah yerine beyaz görünsün
+    cx.drawImage(img,0,0,w,h);
+    res(cv.toDataURL('image/jpeg',.85));
+  };
+  img.onerror=rej;img.src=src;
+})}
+function fileToDataURL(file){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(file)})}
+
+/* ---- görünüm listesi: filtre + sıralama ---- */
+function buildView(){
+  const qq=q.trim().toLocaleLowerCase('tr');
+  view=cards.filter(c=>!qq||(c.name||'').toLocaleLowerCase('tr').includes(qq));
+  if(sort==='eski')view.sort((a,b)=>(a.ts||0)-(b.ts||0));
+  else if(sort==='yeni')view.sort((a,b)=>(b.ts||0)-(a.ts||0));
+  else view.sort((a,b)=>{
+    const an=(a.name||'').trim(),bn=(b.name||'').trim();
+    if(!an&&!bn)return(a.ts||0)-(b.ts||0);
+    if(!an)return 1;if(!bn)return -1;          // isimsizler sona
+    return an.localeCompare(bn,'tr');
+  });
+}
+function gotoCard(id){const i=view.findIndex(c=>c.id===id);if(i>=0)idx=i}
+
+/* ---- kart ekleme ---- */
+async function addFromSrc(src){
+  const v=await to169(src);
+  const id=uid();
+  await imgPut(id,v);cache.set(id,v);
+  cards.push({id,ts:Date.now(),name:''});save();
+  // yeni kart her zaman görünsün: filtreyi temizle
+  if(q){q='';document.getElementById('q').value=''}
+  render();gotoCard(id);setPos(false);update();
+  return id;
+}
+async function addFiles(files){
+  const ids=[];
+  for(const f of files){
+    if(!f.type.startsWith('image/'))continue;
+    try{ids.push(await addFromSrc(await fileToDataURL(f)))}catch(e){}
+  }
+  if(!ids.length){toast('Görsel eklenemedi');return}
+  toast(ids.length+' görsel eklendi ✓');
+  openName(ids[ids.length-1]);   // son eklenene isim ver
+}
+async function pasteFromClipboard(){
+  try{
+    const items=await navigator.clipboard.read();
+    for(const it of items){
+      const type=it.types.find(t=>t.startsWith('image/'));
+      if(type){const blob=await it.getType(type);
+        const id=await addFromSrc(await fileToDataURL(blob));
+        toast('Panodaki görsel eklendi ✓');openName(id);return}
+    }
+    toast('Panoda görsel bulunamadı — önce bir resim kopyala');
+  }catch(e){toast('Pano erişilemedi — Ctrl+V ile yapıştırmayı dene')}
+}
+
+/* ---- render ---- */
+function fmtDate(ts){const d=new Date(ts);
+  return d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear()+' '+
+    String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function render(){
+  buildView();
+  const track=document.getElementById('track');
+  const has=view.length>0;
+  const emp=document.getElementById('empty');
+  emp.style.display=has?'none':'flex';
+  if(!has)emp.innerHTML=cards.length
+    ?'<div class="big">🔍</div>Aramayla eşleşen kart yok.'
+    :'<div class="big">🃏</div>Henüz görsel yok.<br>Aşağıdan <b>görsel ekle</b> ya da kopyaladığın resmi <b>yapıştır</b>.';
+  document.getElementById('counter').style.display=has?'':'none';
+  document.getElementById('delBtn').style.display=has?'':'none';
+  document.getElementById('info').style.display=has?'flex':'none';
+  document.getElementById('arrL').style.display=has?'':'none';
+  document.getElementById('arrR').style.display=has?'':'none';
+  if(!has){track.innerHTML='';return}
+  if(idx<0)idx=0;if(idx>view.length-1)idx=view.length-1;
+  track.innerHTML=view.map(c=>`<div class="slide" data-id="${c.id}"></div>`).join('');
+  view.forEach(async c=>{
+    const v=await imgGet(c.id);
+    const el=track.querySelector(`.slide[data-id="${c.id}"]`);
+    if(v&&el&&!el.querySelector('img')){const im=new Image();im.src=v;el.appendChild(im)}
+  });
+  setPos(false);
+  update();
+}
+function setPos(anim){
+  const track=document.getElementById('track');
+  track.classList.toggle('anim',!!anim);
+  track.style.transform=`translateX(${-idx*100}%)`;
+}
+function update(){
+  if(!view.length)return;
+  const c=view[idx];
+  document.getElementById('counter').textContent=(idx+1)+' / '+view.length;
+  const nm=document.getElementById('infoName');
+  if((c.name||'').trim()){nm.textContent=c.name;nm.classList.remove('unnamed')}
+  else{nm.textContent='İsimsiz kart — ✏️ ile anlamını yaz';nm.classList.add('unnamed')}
+  document.getElementById('infoSub').textContent='Görsel '+(idx+1)+' / '+view.length+' • '+fmtDate(c.ts);
+  document.getElementById('arrL').disabled=idx<=0;
+  document.getElementById('arrR').disabled=idx>=view.length-1;
+  const dots=document.getElementById('dots');
+  dots.innerHTML=view.length<=24?view.map((_,i)=>`<i class="${i===idx?'on':''}"></i>`).join(''):'';
+  fsRefresh(); // tam ekran açıksa görüntüyü de güncelle
+}
+function go(d,anim=true){
+  const n=Math.max(0,Math.min(view.length-1,idx+d));
+  if(n===idx){setPos(anim);return}
+  idx=n;setPos(anim);update();
+}
+
+/* ---- elle kaydırma (pointer) ---- */
+(()=>{
+  const stage=document.getElementById('stage'),track=document.getElementById('track');
+  let x0=null,dx=0,drag=false,t0=0;
+  stage.addEventListener('pointerdown',e=>{
+    if(!view.length||e.target.closest('button'))return;
+    x0=e.clientX;dx=0;drag=true;t0=performance.now();track.classList.remove('anim');
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener('pointermove',e=>{
+    if(!drag)return;dx=e.clientX-x0;
+    const w=stage.clientWidth;
+    let off=-idx*100+dx/w*100;
+    if((idx===0&&dx>0)||(idx===view.length-1&&dx<0))off=-idx*100+dx/w*35;
+    track.style.transform=`translateX(${off}%)`;
+  });
+  const end=e=>{
+    if(!drag)return;drag=false;
+    const w=stage.clientWidth;
+    const dt=Math.max(1,performance.now()-t0);
+    const flick=Math.abs(dx)>20&&Math.abs(dx)/dt>0.35;   // kısa ama hızlı fiske de geçirsin
+    if(Math.abs(dx)>Math.max(32,w*.08)||flick)go(dx<0?1:-1);
+    else{
+      setPos(true);
+      if(e&&e.type==='pointerup'&&Math.abs(dx)<8)openFS(); // sürükleme değil, tek dokunuş → tam ekran
+    }
+    dx=0;
+  };
+  stage.addEventListener('pointerup',end);
+  stage.addEventListener('pointercancel',end);
+})();
+
+/* ---- tam ekran görüntüleyici (zoom + pan + kaydırma) ---- */
+let fsScale=1,fsTx=0,fsTy=0;
+function fsOpen(){return document.getElementById('fsView').classList.contains('open')}
+function fsApply(anim){
+  const im=document.getElementById('fsImg');
+  im.style.transition=anim?'transform .22s ease':'none';
+  im.style.transform=`translate(${fsTx}px,${fsTy}px) scale(${fsScale})`;
+}
+function fsClampPan(){
+  const mx=(fsScale-1)*innerWidth/2,my=(fsScale-1)*innerHeight/2;
+  fsTx=Math.max(-mx,Math.min(mx,fsTx));
+  fsTy=Math.max(-my,Math.min(my,fsTy));
+}
+function fsReset(anim){fsScale=1;fsTx=0;fsTy=0;fsApply(anim)}
+async function fsRefresh(){
+  if(!fsOpen()||!view.length)return;
+  const c=view[idx];
+  fsReset(false);
+  const v=await imgGet(c.id);
+  if(v)document.getElementById('fsImg').src=v;
+  document.getElementById('fsCap').textContent=(c.name||'').trim()||'';
+  document.getElementById('fsCount').textContent=(idx+1)+' / '+view.length;
+}
+function openFS(){
+  if(!view.length)return;
+  document.getElementById('fsView').classList.add('open');
+  fsRefresh();
+}
+function closeFS(){document.getElementById('fsView').classList.remove('open');fsReset(false)}
+(()=>{
+  const fs=document.getElementById('fsView');
+  const pts=new Map();          // aktif parmaklar (pointerId -> {x,y})
+  let startDist=0,startScale=1,startTx=0,startTy=0,startMX=0,startMY=0; // pinch başlangıcı
+  let x0=0,y0=0,dx=0,dy=0,t0=0,pinched=false,lastTap=0,tapTimer=null;
+  const mid=()=>{const a=[...pts.values()];
+    return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}};
+  function dblZoom(px,py){ // çift dokunuş: 2.5x yakınlaş / geri dön
+    if(fsScale>1.2){fsReset(true);return}
+    const s=2.5; // dokunulan nokta sabit kalacak şekilde yakınlaş
+    fsTx=(px-innerWidth/2)*(1-s);fsTy=(py-innerHeight/2)*(1-s);
+    fsScale=s;fsClampPan();fsApply(true);
+  }
+  fs.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button'))return;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===1){x0=e.clientX;y0=e.clientY;dx=0;dy=0;t0=performance.now();pinched=false}
+    else if(pts.size===2){ // pinch başlıyor
+      const m=mid();startDist=m.d||1;startScale=fsScale;startTx=fsTx;startTy=fsTy;startMX=m.x;startMY=m.y;
+      pinched=true;clearTimeout(tapTimer);lastTap=0;
+    }
+  });
+  fs.addEventListener('pointermove',e=>{
+    const prev=pts.get(e.pointerId);if(!prev)return;
+    const mdx=e.clientX-prev.x,mdy=e.clientY-prev.y;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===2){ // iki parmak: yakınlaştır/uzaklaştır + kaydır
+      const m=mid();
+      fsScale=Math.max(1,Math.min(5,startScale*m.d/startDist));
+      fsTx=startTx+(m.x-startMX);fsTy=startTy+(m.y-startMY);
+      fsClampPan();fsApply(false);
+    }else if(pts.size===1&&!pinched){
+      dx=e.clientX-x0;dy=e.clientY-y0;
+      if(fsScale>1){ // yakınken tek parmak: görüntü içinde gez
+        fsTx+=mdx;fsTy+=mdy;fsClampPan();fsApply(false);
+      }else{ // normalde: görsel parmağı takip etsin (kaydırma hissi)
+        const im=document.getElementById('fsImg');
+        im.style.transition='none';im.style.transform=`translateX(${dx}px)`;
+      }
+    }
+  });
+  const up=e=>{
+    if(!pts.has(e.pointerId))return;
+    pts.delete(e.pointerId);
+    if(pts.size>0)return;                    // hâlâ parmak var
+    if(pinched){if(fsScale<1.06)fsReset(true);else fsApply(true);return}
+    if(fsScale>1){                            // yakınken: çift dokunuş = normale dön
+      if(Math.abs(dx)<8&&Math.abs(dy)<8){
+        const now=performance.now();
+        if(now-lastTap<320){lastTap=0;fsReset(true)}
+        else lastTap=now;
+      }else fsApply(true);                    // gezinme bitti
+      dx=0;dy=0;return;
+    }
+    const dt=Math.max(1,performance.now()-t0);
+    const flick=Math.abs(dx)>22&&Math.abs(dx)/dt>0.35;      // hızlı fiske
+    if(Math.abs(dx)>56||flick){go(dx<0?1:-1)}               // update() → fsRefresh
+    else if(Math.abs(dx)<8&&Math.abs(dy)<8){                 // dokunuş
+      const now=performance.now();
+      if(now-lastTap<320){clearTimeout(tapTimer);lastTap=0;dblZoom(e.clientX,e.clientY)}
+      else{lastTap=now;tapTimer=setTimeout(closeFS,330)}     // tek dokunuş: kapat (çift bekle)
+    }else fsReset(true);                                     // yarım kaydırma: yerine otur
+    dx=0;dy=0;
+  };
+  fs.addEventListener('pointerup',up);
+  fs.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);if(!pts.size){fsApply(true)}});
+  fs.addEventListener('wheel',e=>{ // masaüstü: tekerlekle zoom (imleç odaklı)
+    e.preventDefault();
+    const s0=fsScale;
+    const s=Math.max(1,Math.min(5,s0*(e.deltaY<0?1.18:1/1.18)));
+    const ox=e.clientX-innerWidth/2,oy=e.clientY-innerHeight/2;
+    fsTx=ox-(ox-fsTx)*(s/s0);fsTy=oy-(oy-fsTy)*(s/s0);
+    fsScale=s;if(s===1){fsTx=0;fsTy=0}
+    fsClampPan();fsApply(false);
+  },{passive:false});
+})();
+document.getElementById('fsClose').onclick=closeFS;
+
+/* ---- isim düzenleme ---- */
+function openName(id){
+  nmTarget=id;
+  const c=cards.find(x=>x.id===id);if(!c)return;
+  document.getElementById('nmInput').value=c.name||'';
+  document.getElementById('nmModal').classList.add('open');
+  setTimeout(()=>document.getElementById('nmInput').focus(),100);
+}
+function saveName(){
+  const c=cards.find(x=>x.id===nmTarget);
+  if(c){c.name=document.getElementById('nmInput').value.trim();save()}
+  document.getElementById('nmModal').classList.remove('open');
+  render();if(c)gotoCard(c.id);setPos(false);update();
+  nmTarget=null;
+}
+
+/* ---- silme ---- */
+async function delCurrent(){
+  if(!view.length)return;
+  const c=view[idx];
+  const nm=(c.name||'').trim();
+  if(!confirm((nm?'"'+nm+'"':'Görsel '+(idx+1))+' silinsin mi?'))return;
+  dels[c.id]=Date.now();persistDels();   // silme kaydı — diğer cihaza da taşınsın
+  await imgDel(c.id);
+  cards=cards.filter(x=>x.id!==c.id);save();
+  render();
+}
+
+/* ---- Yedek / Eşitleme ---- */
+function fname(){const d=new Date();
+  return 'mycards-yedek-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json'}
+async function exportJSON(){
+  const images=await imgAll();
+  return JSON.stringify({app:'MyCards',v:2,exportedAt:new Date().toISOString(),cards,images,dels});
+}
+async function doShare(){
+  try{
+    const file=new File([await exportJSON()],fname(),{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:'MyCards yedeği'});
+      closeBk();toast('Paylaşıldı ✓ — Drive\'ı seçtiysen yedek Drive\'da');
+    }else{
+      toast('Bu tarayıcı dosya paylaşımını desteklemiyor — "Yedeği indir"i kullan');
+    }
+  }catch(e){
+    if(e&&e.name==='AbortError'){closeBk();return}
+    toast('Paylaşım yapılamadı — "Yedeği indir"i dene');
+  }
+}
+async function doExport(){
+  const blob=new Blob([await exportJSON()],{type:'application/json'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download=fname();document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  closeBk();
+}
+function doImport(file){
+  const fr=new FileReader();
+  fr.onload=()=>{
+    try{const data=JSON.parse(fr.result);
+      if(!data||!Array.isArray(data.cards)||typeof data.images!=='object')throw 0;
+      pendingImport=data;
+      document.getElementById('mgInfo').textContent='Bu cihazda '+cards.length+' görsel var; yedekte '+data.cards.length+' görsel bulundu.';
+      closeBk();document.getElementById('mgModal').classList.add('open');
+    }catch(e){alert('Geçersiz yedek dosyası.')}
+  };
+  fr.readAsText(file);
+}
+/* iki veri setini kayıpsız birleştir: yeni id'ler eklenir, boş isimler doldurulur */
+async function mergeIn(incCards,incImages,incDels){
+  incImages=incImages||{};incDels=incDels||{};
+  let added=0,named=0,removed=0,changed=false;
+  // 1) gelen silme kayıtlarını yerel listeye kat
+  for(const id in incDels){ if(!dels[id]||dels[id]<incDels[id]){dels[id]=incDels[id];changed=true;} }
+  // 2) silme zamanı, kartın ekleme zamanından yeni/eşitse o kartı kaldır
+  const keep=[];
+  for(const c of cards){
+    const dt=dels[c.id];
+    if(dt&&dt>=(c.ts||0)){await imgDel(c.id);removed++;changed=true;}
+    else keep.push(c);
+  }
+  cards=keep;
+  const map=new Map(cards.map(c=>[c.id,c]));
+  // 3) gelen kartları ekle / boş isimleri doldur (silinmişleri geri ekleme)
+  for(const c of incCards){
+    const dt=dels[c.id];
+    if(dt&&dt>=(c.ts||0))continue;
+    const cur=map.get(c.id);
+    if(!cur){
+      const v=incImages[c.id];if(!v)continue;
+      await imgPut(c.id,v);
+      const nc={id:c.id,ts:c.ts||Date.now(),name:c.name||''};
+      cards.push(nc);map.set(c.id,nc);added++;changed=true;
+    }else if((c.name||'').trim()&&!(cur.name||'').trim()){
+      cur.name=c.name;named++;changed=true;
+    }
+  }
+  if(changed){persistDels();save();}
+  return{added,named,removed};
+}
+async function applyImport(merge){
+  if(!pendingImport)return;
+  const inc=pendingImport;
+  if(merge){
+    const r=await mergeIn(inc.cards,inc.images,inc.dels||{});
+    render();
+    toast('Eşitlendi ✓ '+r.added+' yeni görsel'+(r.named?', '+r.named+' isim':'')+'. Toplam '+cards.length+'.');
+  }else{
+    for(const c of cards)await imgDel(c.id);
+    cards=inc.cards.map(c=>({id:c.id,ts:c.ts||Date.now(),name:c.name||''}));
+    for(const c of cards){if(inc.images[c.id])await imgPut(c.id,inc.images[c.id])}
+    dels=inc.dels||{};persistDels();
+    save();render();
+    toast('Geri yüklendi ✓ ('+cards.length+' görsel)');
+  }
+  pendingImport=null;
+  document.getElementById('mgModal').classList.remove('open');
+}
+function closeBk(){document.getElementById('bkModal').classList.remove('open')}
+
+/* ---- Bulut senkron (otomatik yedek) ---- */
+let syncT=null,pushing=false;
+function kvKey(){return 'mycards_'+syncCode.replace(/[^A-Za-z0-9_-]/g,'')}
+function scheduleSync(){ // her kayıttan ~3 sn sonra otomatik buluta it
+  if(!syncCode)return;
+  clearTimeout(syncT);syncT=setTimeout(()=>cloudPush(false),3000);
+}
+function syncStatus(){
+  const el=document.getElementById('syncSt');
+  if(!syncCode){el.innerHTML='Kod belirlersen her değişiklik <b>otomatik</b> buluta yedeklenir; diğer cihaz açılışta kendini eşitler. Not: ilk istekte sunucunun uyanması ~30 sn sürebilir.';return}
+  const t=Number(localStorage.getItem('mycards_last_sync')||0);
+  el.innerHTML='<b>Otomatik yedek açık</b> — kod: <b>'+syncCode+'</b>'+
+    (t?' • Son eşitleme: '+fmtDate(t):'')+
+    '<br>Diğer cihazda aynı kodu yazıp "Buluttan getir"e dokun.';
+}
+async function cloudPush(manual){
+  if(!syncCode){if(manual)toast('Önce senkron kodu yaz');return}
+  if(pushing)return;pushing=true;
+  if(manual)toast('☁️ Buluta yedekleniyor…');
+  try{
+    const images=await imgAll();
+    const r=await fetch(API+'/api/kv/'+kvKey(),{method:'PUT',headers:{'content-type':'application/json'},
+      body:JSON.stringify({data:{app:'MyCards',v:2,updatedAt:Date.now(),cards,images,dels}})});
+    if(!r.ok)throw 0;
+    localStorage.setItem('mycards_last_sync',String(Date.now()));
+    syncStatus();
+    if(manual)toast('Buluta yedeklendi ✓ ('+cards.length+' görsel)');
+  }catch(e){
+    if(manual)toast('Yedeklenemedi — ilk istekte sunucu uyanıyor olabilir, 30 sn sonra tekrar dene');
+    else scheduleSync(); // otomatikte sessizce yeniden dene
+  }finally{pushing=false}
+}
+async function cloudPull(manual){
+  if(!syncCode){if(manual)toast('Önce senkron kodu yaz');return}
+  if(manual)toast('☁️ Buluttan alınıyor…');
+  try{
+    const r=await fetch(API+'/api/kv/'+kvKey());
+    if(!r.ok)throw 0;
+    const j=await r.json();
+    const d=j&&j.data;
+    if(!d||!Array.isArray(d.cards)){
+      if(manual)toast('Bu kodla bulutta yedek yok — önce diğer cihazda "Buluta yedekle"');
+      return;
+    }
+    const cur=view[idx];
+    const res=await mergeIn(d.cards,d.images||{},d.dels||{});
+    localStorage.setItem('mycards_last_sync',String(Date.now()));
+    render();if(cur)gotoCard(cur.id);setPos(false);update();syncStatus();
+    if(manual)toast(res.added||res.named
+      ?('Eşitlendi ✓ '+res.added+' yeni görsel'+(res.named?', '+res.named+' isim':'')+'. Toplam '+cards.length+'.')
+      :'Zaten güncel ✓ ('+cards.length+' görsel)');
+  }catch(e){
+    if(manual)toast('Buluttan alınamadı — ilk istekte sunucu uyanıyor olabilir, 30 sn sonra tekrar dene');
+  }
+}
+
+/* ---- toast ---- */
+let toastT=null;
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3000)}
+
+/* ---- Olaylar ---- */
+document.getElementById('addBtn').onclick=()=>document.getElementById('fPick').click();
+document.getElementById('fPick').onchange=e=>{if(e.target.files.length)addFiles([...e.target.files]);e.target.value=''};
+document.getElementById('pasteBtn').onclick=pasteFromClipboard;
+window.addEventListener('paste',async e=>{
+  if(e.target.closest&&e.target.closest('input,textarea'))return;
+  const items=[...(e.clipboardData||{}).items||[]].filter(i=>i.type.startsWith('image/'));
+  if(!items.length)return;
+  e.preventDefault();
+  let last=null;
+  for(const it of items){const f=it.getAsFile();if(f){last=await addFromSrc(await fileToDataURL(f))}}
+  if(last){toast('Panodaki görsel eklendi ✓');openName(last)}
+});
+document.getElementById('q').addEventListener('input',e=>{q=e.target.value;idx=0;render()});
+document.querySelectorAll('.sorts button').forEach(b=>b.onclick=()=>{
+  sort=b.dataset.s;
+  document.querySelectorAll('.sorts button').forEach(x=>x.classList.toggle('on',x===b));
+  const cur=view[idx];render();if(cur)gotoCard(cur.id);setPos(false);update();
+});
+document.getElementById('arrL').onclick=()=>go(-1);
+document.getElementById('arrR').onclick=()=>go(1);
+window.addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('input,textarea'))return;
+  if(e.key==='ArrowLeft')go(-1);
+  if(e.key==='ArrowRight')go(1);
+  if(e.key==='Escape')closeFS();
+});
+document.getElementById('delBtn').onclick=delCurrent;
+document.getElementById('nameBtn').onclick=()=>{if(view[idx])openName(view[idx].id)};
+document.getElementById('nmSave').onclick=saveName;
+document.getElementById('nmCancel').onclick=()=>{nmTarget=null;document.getElementById('nmModal').classList.remove('open')};
+document.getElementById('nmInput').addEventListener('keydown',e=>{if(e.key==='Enter')saveName()});
+document.getElementById('nmModal').onclick=e=>{if(e.target.id==='nmModal'){nmTarget=null;document.getElementById('nmModal').classList.remove('open')}};
+document.getElementById('menuBtn').onclick=()=>{syncStatus();document.getElementById('bkModal').classList.add('open')};
+document.getElementById('syncCode').addEventListener('change',e=>{
+  syncCode=e.target.value.trim();
+  if(syncCode)localStorage.setItem('mycards_sync_code',syncCode);
+  else localStorage.removeItem('mycards_sync_code');
+  syncStatus();
+  if(syncCode){toast('Kod kaydedildi ✓ — eşitleniyor…');cloudPull(false).then(()=>cloudPush(false))}
+});
+document.getElementById('syncPush').onclick=()=>cloudPush(true);
+document.getElementById('syncPull').onclick=()=>cloudPull(true);
+document.getElementById('bkCancel').onclick=closeBk;
+document.getElementById('bkModal').onclick=e=>{if(e.target.id==='bkModal')closeBk()};
+document.getElementById('bkShare').onclick=doShare;
+document.getElementById('bkExport').onclick=doExport;
+document.getElementById('bkImport').onclick=()=>document.getElementById('fImport').click();
+document.getElementById('fImport').onchange=e=>{if(e.target.files[0])doImport(e.target.files[0]);e.target.value=''};
+document.getElementById('mgMerge').onclick=()=>applyImport(true);
+document.getElementById('mgReplace').onclick=()=>{if(confirm('Bu cihazdaki görseller silinip yedektekilerle DEĞİŞTİRİLECEK. Emin misin?'))applyImport(false)};
+document.getElementById('mgCancel').onclick=()=>{pendingImport=null;document.getElementById('mgModal').classList.remove('open')};
+
+// açılış: en son eklenen görsele git
+render();
+if(cards.length){
+  const newest=cards.reduce((a,b)=>(b.ts||0)>(a.ts||0)?b:a);
+  gotoCard(newest.id);setPos(false);update();
+}
+// açılışta bulutla eşitle (kod ayarlıysa)
+document.getElementById('syncCode').value=syncCode;
+if(syncCode)cloudPull(false);
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
+</script>
+</body>
+</html>
