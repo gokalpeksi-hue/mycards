@@ -12,6 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <title>MyCards</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root{
     --bg:#071019; --card:#0e1c2b; --card2:#14293e; --line:#1f3b56;
@@ -38,13 +39,12 @@
   .track{display:flex;height:100%;will-change:transform}
   .track.anim{transition:transform .28s cubic-bezier(.22,.9,.3,1)}
   .slide{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;background:#050b12}
-  .slide img{width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+  .slide img{width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
   .counter{position:absolute;top:10px;right:12px;z-index:5;background:rgba(5,11,18,.72);backdrop-filter:blur(6px);
     border:1px solid rgba(103,232,249,.35);color:var(--accent2);font-size:13px;font-weight:800;
     padding:5px 12px;border-radius:99px}
-  .del{position:absolute;top:10px;left:12px;z-index:5;background:rgba(5,11,18,.72);backdrop-filter:blur(6px);
-    border:1px solid rgba(248,113,113,.4);color:#fca5a5;width:34px;height:34px;border-radius:99px;
-    font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .del{background:var(--card2);border:1px solid rgba(248,113,113,.45);color:#fca5a5;width:32px;height:32px;
+    border-radius:9px;font-size:14px;cursor:pointer;flex:none;display:inline-flex;align-items:center;justify-content:center}
   .arr{position:absolute;top:50%;transform:translateY(-50%);z-index:5;background:rgba(5,11,18,.6);
     backdrop-filter:blur(6px);border:1px solid var(--line);color:#fff;width:38px;height:56px;
     font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -140,7 +140,6 @@
 <div class="wrap">
   <div class="stage" id="stage">
     <div class="counter" id="counter" style="display:none">0 / 0</div>
-    <button class="del" id="delBtn" style="display:none" title="Bu görseli sil">🗑</button>
     <button class="arr l" id="arrL">‹</button>
     <button class="arr r" id="arrR">›</button>
     <div class="track" id="track"></div>
@@ -149,7 +148,7 @@
 
   <div class="info" id="info" style="display:none">
     <div class="left">
-      <div class="name-row"><div class="cname" id="infoName">—</div><button class="edit" id="nameBtn" title="İsmi düzenle">✏️</button></div>
+      <div class="name-row"><div class="cname" id="infoName">—</div><button class="edit" id="nameBtn" title="İsmi düzenle">✏️</button><button class="del" id="delBtn" style="display:none" title="Bu görseli sil">🗑</button></div>
       <div class="sub" id="infoSub"></div>
     </div>
     <div class="dots" id="dots"></div>
@@ -211,6 +210,8 @@
     <div class="divider"></div>
 
     <div class="menulist">
+      <button id="bkDriveSave"><span>☁️</span><div><div>Drive'a yedekle</div><div class="sub">Tek dokunuşla Google Drive'a kaydeder (mycards-yedek.json)</div></div></button>
+      <button id="bkDriveLoad"><span>📥</span><div><div>Drive'dan geri yükle</div><div class="sub">Drive'daki yedeği indirir — birleştir veya değiştir seçersin</div></div></button>
       <button id="bkShare"><span>📤</span><div><div>Drive'a gönder / Paylaş</div><div class="sub">Dosyayı paylaşım menüsünden Google Drive'a gönder</div></div></button>
       <button id="bkExport"><span>⬇️</span><div><div>Yedeği dosya olarak indir</div><div class="sub">Bilgisayarda: JSON dosyasını indirip Drive'a yükleyebilirsin</div></div></button>
       <button id="bkImport"><span>⬆️</span><div><div>Dosyadan geri yükle</div><div class="sub">Drive'dan veya cihazdan yedek dosyası seç</div></div></button>
@@ -249,6 +250,8 @@ let nmTarget=null;         // ismi düzenlenen kart id
 const cache=new Map();     // id -> dataURL
 
 let syncCode=localStorage.getItem('mycards_sync_code')||'';
+let dels=(function(){try{return JSON.parse(localStorage.getItem('mycards_dels'))||{}}catch(e){return{}}})();
+function persistDels(){try{localStorage.setItem('mycards_dels',JSON.stringify(dels))}catch(e){}}
 
 function load(){try{return JSON.parse(localStorage.getItem(LS))||[]}catch(e){return[]}}
 function save(){localStorage.setItem(LS,JSON.stringify(cards));scheduleSync()}
@@ -264,16 +267,18 @@ async function imgDel(id){cache.delete(id);const db=await idb();return new Promi
 async function imgAll(){const db=await idb();return new Promise(res=>{const out={};const t=db.transaction('imgs','readonly');const c=t.objectStore('imgs').openCursor();
   c.onsuccess=e=>{const cur=e.target.result;if(cur){out[cur.key]=cur.value;cur.continue()}else res(out)};c.onerror=()=>res(out)})}
 
-/* ---- 16:9 kırpma (merkezden) ---- */
+/* ---- görseli hazırla: en-boy korunur (KIRPILMAZ), şeffaflık beyazla doldurulur ---- */
 function to169(src){return new Promise((res,rej)=>{const img=new Image();
   img.onload=()=>{
-    const W=1024,H=576; // 16:9 — bulut senkron yükü küçük kalsın diye 1024px
-    const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+    const MAX=1440; // uzun kenar — kalite ile bulut senkron yükü arasında denge
+    let w=img.width,h=img.height;
+    const s=Math.min(1,MAX/Math.max(w,h));
+    w=Math.max(1,Math.round(w*s));h=Math.max(1,Math.round(h*s));
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;
     const cx=cv.getContext('2d');
-    const s=Math.max(W/img.width,H/img.height);
-    const dw=img.width*s,dh=img.height*s;
-    cx.drawImage(img,(W-dw)/2,(H-dh)/2,dw,dh);
-    res(cv.toDataURL('image/jpeg',.82));
+    cx.fillStyle='#ffffff';cx.fillRect(0,0,w,h); // PNG şeffaflığı siyah yerine beyaz görünsün
+    cx.drawImage(img,0,0,w,h);
+    res(cv.toDataURL('image/jpeg',.85));
   };
   img.onerror=rej;img.src=src;
 })}
@@ -543,6 +548,7 @@ async function delCurrent(){
   const c=view[idx];
   const nm=(c.name||'').trim();
   if(!confirm((nm?'"'+nm+'"':'Görsel '+(idx+1))+' silinsin mi?'))return;
+  dels[c.id]=Date.now();persistDels();   // silme kaydı — diğer cihaza da taşınsın
   await imgDel(c.id);
   cards=cards.filter(x=>x.id!==c.id);save();
   render();
@@ -553,7 +559,7 @@ function fname(){const d=new Date();
   return 'mycards-yedek-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.json'}
 async function exportJSON(){
   const images=await imgAll();
-  return JSON.stringify({app:'MyCards',v:2,exportedAt:new Date().toISOString(),cards,images});
+  return JSON.stringify({app:'MyCards',v:2,exportedAt:new Date().toISOString(),cards,images,dels});
 }
 async function doShare(){
   try{
@@ -589,34 +595,49 @@ function doImport(file){
   fr.readAsText(file);
 }
 /* iki veri setini kayıpsız birleştir: yeni id'ler eklenir, boş isimler doldurulur */
-async function mergeIn(incCards,incImages){
+async function mergeIn(incCards,incImages,incDels){
+  incImages=incImages||{};incDels=incDels||{};
+  let added=0,named=0,removed=0,changed=false;
+  // 1) gelen silme kayıtlarını yerel listeye kat
+  for(const id in incDels){ if(!dels[id]||dels[id]<incDels[id]){dels[id]=incDels[id];changed=true;} }
+  // 2) silme zamanı, kartın ekleme zamanından yeni/eşitse o kartı kaldır
+  const keep=[];
+  for(const c of cards){
+    const dt=dels[c.id];
+    if(dt&&dt>=(c.ts||0)){await imgDel(c.id);removed++;changed=true;}
+    else keep.push(c);
+  }
+  cards=keep;
   const map=new Map(cards.map(c=>[c.id,c]));
-  let added=0,named=0;
+  // 3) gelen kartları ekle / boş isimleri doldur (silinmişleri geri ekleme)
   for(const c of incCards){
+    const dt=dels[c.id];
+    if(dt&&dt>=(c.ts||0))continue;
     const cur=map.get(c.id);
     if(!cur){
-      const v=(incImages||{})[c.id];if(!v)continue;
+      const v=incImages[c.id];if(!v)continue;
       await imgPut(c.id,v);
       const nc={id:c.id,ts:c.ts||Date.now(),name:c.name||''};
-      cards.push(nc);map.set(c.id,nc);added++;
+      cards.push(nc);map.set(c.id,nc);added++;changed=true;
     }else if((c.name||'').trim()&&!(cur.name||'').trim()){
-      cur.name=c.name;named++;   // isim eşitleme: boş olana gelen ismi yaz
+      cur.name=c.name;named++;changed=true;
     }
   }
-  if(added||named)save();
-  return{added,named};
+  if(changed){persistDels();save();}
+  return{added,named,removed};
 }
 async function applyImport(merge){
   if(!pendingImport)return;
   const inc=pendingImport;
   if(merge){
-    const r=await mergeIn(inc.cards,inc.images);
+    const r=await mergeIn(inc.cards,inc.images,inc.dels||{});
     render();
     toast('Eşitlendi ✓ '+r.added+' yeni görsel'+(r.named?', '+r.named+' isim':'')+'. Toplam '+cards.length+'.');
   }else{
     for(const c of cards)await imgDel(c.id);
     cards=inc.cards.map(c=>({id:c.id,ts:c.ts||Date.now(),name:c.name||''}));
     for(const c of cards){if(inc.images[c.id])await imgPut(c.id,inc.images[c.id])}
+    dels=inc.dels||{};persistDels();
     save();render();
     toast('Geri yüklendi ✓ ('+cards.length+' görsel)');
   }
@@ -624,6 +645,73 @@ async function applyImport(merge){
   document.getElementById('mgModal').classList.remove('open');
 }
 function closeBk(){document.getElementById('bkModal').classList.remove('open')}
+
+/* ---- Google Drive yedeği (büyük yedekler için — bulut kod senkronunun boyut sınırına takılmaz) ---- */
+const GOOGLE_CLIENT_ID='93563620545-2jm0ajsd8qes1ou0dj5bsp5g0rs6t9qj.apps.googleusercontent.com';
+const DRIVE_FILE_NAME='mycards-yedek.json';
+let gTokenClient=null,gToken=null;
+function gisReady(){return window.google&&google.accounts&&google.accounts.oauth2}
+function withToken(cb){
+  if(!gisReady()){toast('Google bağlanamadı — sayfayı yenileyip tekrar dene');return}
+  if(!gTokenClient){
+    gTokenClient=google.accounts.oauth2.initTokenClient({
+      client_id:GOOGLE_CLIENT_ID,
+      scope:'https://www.googleapis.com/auth/drive.file',
+      callback:function(){}
+    });
+  }
+  gTokenClient.callback=resp=>{
+    if(resp&&resp.access_token){gToken=resp.access_token;cb()}
+    else toast('Drive izni alınamadı');
+  };
+  gTokenClient.error_callback=()=>{};
+  try{gTokenClient.requestAccessToken({prompt:gToken?'':'consent'})}catch(e){toast('Drive hatası')}
+}
+async function driveFindFile(){
+  const u='https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent("name='"+DRIVE_FILE_NAME+"' and trashed=false")+'&spaces=drive&fields=files(id,name)';
+  const r=await fetch(u,{headers:{Authorization:'Bearer '+gToken}});
+  const j=await r.json();
+  return (j.files&&j.files.length)?j.files[0].id:null;
+}
+async function driveUpload(id,content){ // resumable: 5 MB sınırı yok
+  const url=id
+    ?'https://www.googleapis.com/upload/drive/v3/files/'+id+'?uploadType=resumable'
+    :'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable';
+  const init=await fetch(url,{method:id?'PATCH':'POST',
+    headers:{Authorization:'Bearer '+gToken,'Content-Type':'application/json; charset=UTF-8'},
+    body:id?'{}':JSON.stringify({name:DRIVE_FILE_NAME,mimeType:'application/json'})});
+  if(!init.ok)throw 0;
+  const loc=init.headers.get('Location');
+  if(!loc)throw 0;
+  const up=await fetch(loc,{method:'PUT',headers:{'Content-Type':'application/json'},body:content});
+  if(!up.ok)throw 0;
+}
+function driveSave(){
+  withToken(async()=>{
+    try{
+      toast("☁️ Drive'a yazılıyor… (görseller büyükse sürebilir)");
+      const content=await exportJSON();
+      const id=await driveFindFile();
+      await driveUpload(id,content);
+      closeBk();toast("Drive'a yedeklendi ✓ ("+cards.length+' görsel)');
+    }catch(e){toast("Drive'a yazılamadı — tekrar dene")}
+  });
+}
+function driveLoad(){
+  withToken(async()=>{
+    try{
+      toast("☁️ Drive'dan okunuyor…");
+      const id=await driveFindFile();
+      if(!id){toast("Drive'da yedek bulunamadı — önce 'Drive'a yedekle' yap");return}
+      const r=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+gToken}});
+      const data=await r.json();
+      if(!data||!Array.isArray(data.cards)||typeof data.images!=='object')throw 0;
+      pendingImport=data;
+      document.getElementById('mgInfo').textContent='Bu cihazda '+cards.length+' görsel var; Drive yedeğinde '+data.cards.length+' görsel bulundu.';
+      closeBk();document.getElementById('mgModal').classList.add('open');
+    }catch(e){toast("Drive'dan okunamadı — tekrar dene")}
+  });
+}
 
 /* ---- Bulut senkron (otomatik yedek) ---- */
 let syncT=null,pushing=false;
@@ -647,7 +735,7 @@ async function cloudPush(manual){
   try{
     const images=await imgAll();
     const r=await fetch(API+'/api/kv/'+kvKey(),{method:'PUT',headers:{'content-type':'application/json'},
-      body:JSON.stringify({data:{app:'MyCards',v:2,updatedAt:Date.now(),cards,images}})});
+      body:JSON.stringify({data:{app:'MyCards',v:2,updatedAt:Date.now(),cards,images,dels}})});
     if(!r.ok)throw 0;
     localStorage.setItem('mycards_last_sync',String(Date.now()));
     syncStatus();
@@ -670,7 +758,7 @@ async function cloudPull(manual){
       return;
     }
     const cur=view[idx];
-    const res=await mergeIn(d.cards,d.images||{});
+    const res=await mergeIn(d.cards,d.images||{},d.dels||{});
     localStorage.setItem('mycards_last_sync',String(Date.now()));
     render();if(cur)gotoCard(cur.id);setPos(false);update();syncStatus();
     if(manual)toast(res.added||res.named
@@ -731,6 +819,8 @@ document.getElementById('syncPush').onclick=()=>cloudPush(true);
 document.getElementById('syncPull').onclick=()=>cloudPull(true);
 document.getElementById('bkCancel').onclick=closeBk;
 document.getElementById('bkModal').onclick=e=>{if(e.target.id==='bkModal')closeBk()};
+document.getElementById('bkDriveSave').onclick=driveSave;
+document.getElementById('bkDriveLoad').onclick=driveLoad;
 document.getElementById('bkShare').onclick=doShare;
 document.getElementById('bkExport').onclick=doExport;
 document.getElementById('bkImport').onclick=()=>document.getElementById('fImport').click();
